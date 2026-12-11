@@ -23,11 +23,15 @@ public partial class Launcher
     private bool _modsSwitchChanged;
     private static string ModInputs => ProjectSettings.GlobalizePath("user://" + ModPackageImport.FolderName);
 
-    private const string PreparingModChanges = "Preparing your mod changes...";
+    private static string PreparingModChanges => LauncherText.Pick("Preparing your mod changes...", "正在准备你的模组变更...");
     private string ModChangesReopen => (_entry != null
-        ? "This launch already loaded the game, so your mod changes take effect when the app opens again."
-        : "Mods turn on when the app opens again, because the app gets ready for mods as it starts.")
-        + "\nClose the app and open it again from the Home Screen.";
+        ? LauncherText.Pick(
+            "This launch already loaded the game, so your mod changes take effect when the app opens again.",
+            "本次启动已加载过游戏，你的模组变更将在重新打开应用后生效。")
+        : LauncherText.Pick(
+            "Mods turn on when the app opens again, because the app gets ready for mods as it starts.",
+            "开启模组需要重新打开应用，因为应用仅在启动阶段初始化模组运行环境。"))
+        + LauncherText.Pick("\nClose the app and open it again from the Home Screen.", "\n请关闭本应用并从主屏幕重新打开。");
 
     /// <summary>Changes saved since this launch's preparation, which the game would not have.</summary>
     private bool ModChangesPending => _modsChanged.Count > 0 || _modsSwitchChanged;
@@ -61,10 +65,14 @@ public partial class Launcher
     {
         string choice = OS.GetEnvironment("STS2_MODS");
         if (choice != "1" || ModStartRecord.Read(LauncherFolder)?.StopSummary is not { } stopped) return choice;
-        bool withoutMods = await AskModAsync(stopped + " Play this time without mods? Your mods stay installed and the Mods screen says what each one did.",
-            "Play without mods", "Play with mods", canGoBack: false);
+        bool withoutMods = await AskModAsync(
+            stopped + LauncherText.Pick(
+                " Play this time without mods? Your mods stay installed and the Mods screen says what each one did.",
+                " 本次要禁用模组启动吗？已安装的模组会保留，你可以在“模组”页面查看具体原因。"),
+            LauncherText.Pick("Play without mods", "本次不加载模组"),
+            LauncherText.Pick("Play with mods", "继续带模组启动"), canGoBack: false);
         GD.Print($"Last start with mods stopped before the main menu; this start is {(withoutMods ? "without" : "with")} mods.");
-        _view.ShowWorking("Preparing the game...");
+        _view.ShowWorking(LauncherText.Pick("Preparing the game...", "正在准备游戏..."));
         return withoutMods ? "0" : choice;
     }
 
@@ -120,7 +128,9 @@ public partial class Launcher
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            _view.SetNotice(Notice.Failure("Mods unavailable", "The imported files could not be read: " + error.Message));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Mods unavailable", "无法读取模组"),
+                LauncherText.Pick("The imported files could not be read: ", "无法读取已导入的模组文件：") + error.Message));
             _view.ShowMods([], enabled, ModChangesPending, ModChangesNeedReopen, _modRefusal, canGoBack: _modRefusal == null || ModChangesPending && !ModChangesNeedReopen);
         }
     }
@@ -133,11 +143,15 @@ public partial class Launcher
             string? copy = GameLog.CopyForSharing(ProjectSettings.GlobalizePath("user://"), Path.Combine(Path.GetTempPath(), "shared-log"));
             bool shown = copy != null && ShareSheet.Open(copy);
             GD.Print(shown ? $"Share sheet opened for {Path.GetFileName(copy)}." : "Game log not shared: the share sheet could not be shown.");
-            if (!shown) _view.SetNotice(Notice.Failure("Log not shared", "The share sheet could not be shown. Try again."));
+            if (!shown) _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Log not shared", "未能分享日志"),
+                LauncherText.Pick("The share sheet could not be shown. Try again.", "无法打开系统分享面板，请重试。")));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            _view.SetNotice(Notice.Failure("Log not shared", "The log could not be copied: " + error.Message));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Log not shared", "未能分享日志"),
+                LauncherText.Pick("The log could not be copied: ", "无法复制日志文件：") + error.Message));
         }
     }
 
@@ -158,7 +172,9 @@ public partial class Launcher
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            _view.SetNotice(Notice.Failure("Mod unchanged", "The choice could not be saved: " + error.Message));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Mod unchanged", "模组状态未更改"),
+                LauncherText.Pick("The choice could not be saved: ", "无法保存设置：") + error.Message));
         }
         finally { _modInstalling = false; }
         ShowMods(preserveScroll: scroll);
@@ -183,7 +199,9 @@ public partial class Launcher
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
-            _view.SetNotice(Notice.Failure("Mods unchanged", "The choice could not be saved: " + error.Message));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Mods unchanged", "模组状态未更改"),
+                LauncherText.Pick("The choice could not be saved: ", "无法保存设置：") + error.Message));
         }
         finally { _modInstalling = false; }
         ShowMods(preserveScroll: scroll);
@@ -196,14 +214,14 @@ public partial class Launcher
     private async Task CheckModsAsync()
     {
         if (_noGameReason != null) return;
-        _view.ShowWorking("Checking the mods against the game...");
+        _view.ShowWorking(LauncherText.Pick("Checking the mods against the game...", "正在检查模组与当前游戏的兼容性..."));
         var selection = ModSelectionSettings.Read(LauncherFolder);
         string game = GamePreparation.GameFolderOnDisk;
         try
         {
             string? refusal = await Task.Run(() => GameAssemblyPreparation.ForApp(game, includeImportedMods: true, selection: selection).CheckMods());
             GD.Print("Mod check: ", refusal ?? "the mods can be prepared.");
-            if (refusal != null) _view.SetNotice(Notice.Failure("Mod cannot be prepared", refusal));
+            if (refusal != null) _view.SetNotice(Notice.Failure(LauncherText.Pick("Mod cannot be prepared", "模组无法准备"), refusal));
         }
         catch (Exception error)
         {
@@ -217,7 +235,9 @@ public partial class Launcher
         _view.SetNotice(null);
         if (!FilesPicker.Open())
         {
-            _view.SetNotice(Notice.Failure("Import not started", "The Files picker could not be opened. Try again."));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Import not started", "未能开始导入"),
+                LauncherText.Pick("The Files picker could not be opened. Try again.", "无法打开文件选择器，请重试。")));
             return;
         }
         _modPicking = true;
@@ -246,7 +266,9 @@ public partial class Launcher
             }
             else if (result == FilesPickerResult.Failed)
             {
-                _view.SetNotice(Notice.Failure("Saves not imported", "The chosen file could not be read. Try choosing it again."));
+                _view.SetNotice(Notice.Failure(
+                    LauncherText.Pick("Saves not imported", "未导入存档"),
+                    LauncherText.Pick("The chosen file could not be read. Try choosing it again.", "无法读取所选文件，请重新选择。")));
                 OpenBackupsAsync(preserveNotice: true).FireAndForget("Save backups");
             }
             return;
@@ -259,7 +281,11 @@ public partial class Launcher
         }
         else if (result == FilesPickerResult.Failed)
         {
-            _view.SetNotice(Notice.Failure("Mod not imported", picking ? "The chosen file could not be read. Try choosing it again." : "The zip from the other app could not be read. Try opening it again."));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Mod not imported", "未导入模组"),
+                picking
+                    ? LauncherText.Pick("The chosen file could not be read. Try choosing it again.", "无法读取所选文件，请重新选择。")
+                    : LauncherText.Pick("The zip from the other app could not be read. Try opening it again.", "无法读取来自其他应用的压缩包，请重试。")));
             ShowMods();
         }
         else if (picking) ShowMods();
@@ -271,7 +297,7 @@ public partial class Launcher
         try
         {
             string inputs = ModInputs;
-            _view.ShowWorking("Checking the mod's zip...");
+            _view.ShowWorking(LauncherText.Pick("Checking the mod's zip...", "正在检查模组压缩包..."));
             if (await PickedModImport.InstallAsync(archive, inputs, ConfirmModAsync) is not { } result) { ShowMods(); return; }
             GD.Print($"Mod import {result.Status}: {result.Message}");
             if (result.Status == ModImportStatus.Installed)
@@ -279,16 +305,20 @@ public partial class Launcher
                 var selection = ModSelectionSettings.Read(LauncherFolder).Added(result.Ids);
                 selection.Write(LauncherFolder);
                 _modsChanged.UnionWith(result.Ids);
-                _view.SetNotice(Notice.Success(result.Ids.Count == 1 ? "Mod added" : "Mods added", result.Message));
+                _view.SetNotice(Notice.Success(
+                    result.Ids.Count == 1 ? LauncherText.Pick("Mod added", "已添加模组") : LauncherText.Pick("Mods added", "已添加模组"),
+                    result.Message));
                 if (result.Ids.Any(id => selection.IsEnabled(id) && File.Exists(Path.Combine(inputs, id, id + ".dll")))) await CheckModsAsync();
             }
-            else _view.SetNotice(Notice.Failure("Mod not imported", result.Message));
+            else _view.SetNotice(Notice.Failure(LauncherText.Pick("Mod not imported", "未导入模组"), result.Message));
             ShowMods();
         }
         catch (Exception error)
         {
             GD.PushError("Mod import failed: " + error);
-            _view.SetNotice(Notice.Failure("Mod not imported", "The zip could not be imported: " + error.Message));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Mod not imported", "未导入模组"),
+                LauncherText.Pick("The zip could not be imported: ", "无法导入压缩包：") + error.Message));
             ShowMods();
         }
         finally
@@ -303,15 +333,20 @@ public partial class Launcher
     {
         if (question.Status == ModImportStatus.NeedsRelayConfirmation)
         {
-            bool allow = await AskModAsync(question.Message, "Allow relay", "Keep relay off");
-            _view.ShowWorking("Adding the mod...");
+            bool allow = await AskModAsync(question.Message, LauncherText.Pick("Allow relay", "允许中继"), LauncherText.Pick("Keep relay off", "保持禁用中继"));
+            _view.ShowWorking(LauncherText.Pick("Adding the mod...", "正在添加模组..."));
             return allow;
         }
         bool code = question.Status == ModImportStatus.NeedsCodeConfirmation;
         bool several = question.Ids.Count > 1;
-        if (!await AskModAsync(code ? question.Message + (SignInNote(true) is { } note ? " " + note : "") : question.Message + " Your saves are kept.",
-            code ? (several ? "Add code mods" : "Add code mod") : (several ? "Replace mods" : "Replace mod"))) return false;
-        _view.ShowWorking(code ? (several ? "Adding the mods..." : "Adding the mod...") : (several ? "Replacing the mods..." : "Replacing the mod..."));
+        if (!await AskModAsync(
+            code ? question.Message + (SignInNote(true) is { } note ? " " + note : "") : question.Message + LauncherText.Pick(" Your saves are kept.", " 你的存档会保留。"),
+            code
+                ? (several ? LauncherText.Pick("Add code mods", "添加代码模组") : LauncherText.Pick("Add code mod", "添加代码模组"))
+                : (several ? LauncherText.Pick("Replace mods", "替换模组") : LauncherText.Pick("Replace mod", "替换模组")))) return false;
+        _view.ShowWorking(code
+            ? (several ? LauncherText.Pick("Adding the mods...", "正在添加模组...") : LauncherText.Pick("Adding the mod...", "正在添加模组..."))
+            : (several ? LauncherText.Pick("Replacing the mods...", "正在替换模组...") : LauncherText.Pick("Replacing the mod...", "正在替换模组...")));
         return true;
     }
 
@@ -324,31 +359,37 @@ public partial class Launcher
         try
         {
             string displayName = ModLibrary.Manifests(ModInputs).FirstOrDefault(m => m.Id == id)?.Name ?? id;
-            if (!await AskModAsync($"Delete {displayName} from this {LauncherTheme.DeviceNoun()}? Its imported files will be removed. Your game and saves are kept.", "Delete mod"))
+            if (!await AskModAsync(LauncherText.Pick(
+                $"Delete {displayName} from this {LauncherTheme.DeviceNoun()}? Its imported files will be removed. Your game and saves are kept.",
+                $"要从此 {LauncherTheme.DeviceNoun()} 删除 {displayName} 吗？已导入的文件将被移除，游戏本体和存档会保留。"),
+                LauncherText.Pick("Delete mod", "删除模组")))
             { ShowMods(preserveScroll: scroll); return; }
-            _view.ShowWorking("Deleting the mod...");
+            _view.ShowWorking(LauncherText.Pick("Deleting the mod...", "正在删除模组..."));
             string inputs = ModInputs;
             await Task.Run(() => ModPackageImport.Delete(inputs, id));
             ModSelectionSettings.Read(LauncherFolder).Removed(id).Write(LauncherFolder);
             _modsChanged.Add(id);
             GD.Print("Mod deleted: ", id);
-            _view.SetNotice(Notice.Success("Mod deleted", displayName + " was deleted."));
+            _view.SetNotice(Notice.Success(
+                LauncherText.Pick("Mod deleted", "模组已删除"),
+                LauncherText.Pick(displayName + " was deleted.", $"已删除 {displayName}。")));
             ShowMods();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            _view.SetNotice(Notice.Failure("Mod not deleted", error.Message));
+            _view.SetNotice(Notice.Failure(LauncherText.Pick("Mod not deleted", "未能删除模组"), error.Message));
             ShowMods(preserveScroll: scroll);
         }
         finally { _modInstalling = false; }
     }
 
     /// <summary>Asks a question about a mod; Back answers no.</summary>
-    private async Task<bool> AskModAsync(string question, string confirm, string cancel = "Cancel", bool canGoBack = true)
+    private async Task<bool> AskModAsync(string question, string confirm, string? cancel = null, bool canGoBack = true)
     {
+        cancel ??= LauncherText.Pick("Cancel", "取消");
         using var back = new CancellationTokenSource();
         _modQuestion = back;
-        try { return await _view.AskAsync(question, confirm, cancel, canGoBack, heading: "Mods", cancel: back.Token); }
+        try { return await _view.AskAsync(question, confirm, cancel, canGoBack, heading: LauncherText.Pick("Mods", "模组"), cancel: back.Token); }
         catch (OperationCanceledException) when (back.IsCancellationRequested) { return false; }
         finally { _modQuestion = null; }
     }

@@ -22,10 +22,12 @@ namespace STS2Mobile.FullGame;
 public partial class Launcher
 {
     private const string WorkshopFolderName = "workshop";
-    private const string WorkshopIntro = "Search the Slay the Spire 2 Workshop, list the mods you are subscribed to on Steam, or paste a mod's Workshop link or ID.";
+    private static string WorkshopIntro => LauncherText.Pick(
+        "Search the Slay the Spire 2 Workshop, list the mods you are subscribed to on Steam, or paste a mod's Workshop link or ID.",
+        "搜索《杀戮尖塔 2》创意工坊、查看你在 Steam 上订阅的模组，或粘贴模组的创意工坊链接 / ID。");
     private CancellationTokenSource? _workshopAttempt;
     private WorkshopAppInfo? _workshopApp;
-    private string _workshopStatus = WorkshopIntro;
+    private string? _workshopStatus;
     private IReadOnlyList<WorkshopItem> _workshopResults = [];
     // The open item and the items it needs, the item last; null while the list shows.
     private IReadOnlyList<WorkshopItem>? _workshopItem;
@@ -38,11 +40,11 @@ public partial class Launcher
             _view.SetNotice(null);
             ShowWorkshop();
         };
-        _view.WorkshopSearchRequested += text => RunWorkshopAsync("Searching the Steam Workshop...", attempt => SearchWorkshopAsync(text, attempt)).FireAndForget("Workshop search");
-        _view.WorkshopSubscribedRequested += () => RunWorkshopAsync("Asking Steam for your subscriptions...", ListSubscribedAsync).FireAndForget("Workshop subscriptions");
-        _view.WorkshopItemRequested += id => RunWorkshopAsync("Asking Steam about the mod...", attempt => OpenWorkshopItemAsync(id, attempt)).FireAndForget("Workshop item");
-        _view.WorkshopDownloadRequested += () => RunWorkshopAsync("Getting ready to download...", DownloadWorkshopItemAsync).FireAndForget("Workshop download");
-        _view.WorkshopUpdatesRequested += () => RunWorkshopAsync("Checking the Steam Workshop for updates...", CheckWorkshopUpdatesAsync, () => ShowMods()).FireAndForget("Workshop updates");
+        _view.WorkshopSearchRequested += text => RunWorkshopAsync(LauncherText.Pick("Searching the Steam Workshop...", "正在搜索 Steam 创意工坊..."), attempt => SearchWorkshopAsync(text, attempt)).FireAndForget("Workshop search");
+        _view.WorkshopSubscribedRequested += () => RunWorkshopAsync(LauncherText.Pick("Asking Steam for your subscriptions...", "正在获取你的 Steam 订阅列表..."), ListSubscribedAsync).FireAndForget("Workshop subscriptions");
+        _view.WorkshopItemRequested += id => RunWorkshopAsync(LauncherText.Pick("Asking Steam about the mod...", "正在获取模组详情..."), attempt => OpenWorkshopItemAsync(id, attempt)).FireAndForget("Workshop item");
+        _view.WorkshopDownloadRequested += () => RunWorkshopAsync(LauncherText.Pick("Getting ready to download...", "正在准备下载..."), DownloadWorkshopItemAsync).FireAndForget("Workshop download");
+        _view.WorkshopUpdatesRequested += () => RunWorkshopAsync(LauncherText.Pick("Checking the Steam Workshop for updates...", "正在检查创意工坊模组更新..."), CheckWorkshopUpdatesAsync, () => ShowMods()).FireAndForget("Workshop updates");
     }
 
     /// <summary>Back from an item goes to the list, and from the list to the Mods screen. False when no Workshop screen is showing.</summary>
@@ -65,7 +67,7 @@ public partial class Launcher
         EnterSubScreen(SubScreen.Workshop);
         _workshopItem = null;
         var here = WorkshopItemsHere();
-        _view.ShowWorkshop(_workshopStatus, _workshopResults.Select(item => new WorkshopRow(item.Id, item.Title, RowLine(item, here), item.Problem != null)).ToList());
+        _view.ShowWorkshop(_workshopStatus ?? WorkshopIntro, _workshopResults.Select(item => new WorkshopRow(item.Id, item.Title, RowLine(item, here), item.Problem != null, here.Contains(item.Id))).ToList());
     }
 
     /// <summary>The open item, with what downloading it would bring in, or the list when no item is open.</summary>
@@ -85,10 +87,12 @@ public partial class Launcher
         _workshopPlan = plan;
         var lines = new List<string>();
         if (item.Summary.Length > 0) lines.Add(item.Summary);
-        if (item.Problem == null) lines.Add($"{Size(item.Bytes)}, updated {Date(item.TimeUpdated)}.");
+        if (item.Problem == null) lines.Add(LauncherText.Pick($"{Size(item.Bytes)}, updated {Date(item.TimeUpdated)}.", $"大小 {Size(item.Bytes)}，更新于 {Date(item.TimeUpdated)}。"));
         string device = LauncherTheme.DeviceNoun();
         var needs = _workshopItem.Take(_workshopItem.Count - 1).ToList();
-        if (needs.Count > 0) lines.Add("Needs " + string.Join(", ", needs.Select(need => here.Contains(need.Id) ? $"{need.Title} (on this {device})" : need.Title)) + ".");
+        if (needs.Count > 0) lines.Add(LauncherText.Pick(
+            "Needs " + string.Join(", ", needs.Select(need => here.Contains(need.Id) ? $"{need.Title} (on this {device})" : need.Title)) + ".",
+            "前置依赖：" + string.Join("、", needs.Select(need => here.Contains(need.Id) ? $"{need.Title}（已安装）" : need.Title)) + "。"));
         string? download = null;
         if (plan.Refusal != null) lines.Add(plan.Refusal);
         else
@@ -97,12 +101,17 @@ public partial class Launcher
             string names = string.Join(", ", installed.Select(pair => pair.Key).Order(StringComparer.Ordinal));
             bool current = installed.Length > 0 && installed[0].Value.Manifest == plan.Downloads[^1].Manifest && plan.RequiredCount == 0;
             if (installed.Length > 0)
-                lines.Add(current ? $"This version is on this {device} as {names}."
-                    : $"On this {device} as {names}. Updating replaces that copy; your saves and the mods' settings are kept.");
+                lines.Add(current
+                    ? LauncherText.Pick($"This version is on this {device} as {names}.", $"当前版本已安装在此 {device} 上（{names}）。")
+                    : LauncherText.Pick(
+                        $"On this {device} as {names}. Updating replaces that copy; your saves and the mods' settings are kept.",
+                        $"已安装在此 {device} 上（{names}）。更新会替换当前副本，你的存档和模组设置会保留。"));
             if (!current)
             {
-                download = installed.Length > 0 ? "Update" : "Download";
-                if (plan.RequiredCount > 0) download += $" with {plan.RequiredCount} required mod{(plan.RequiredCount == 1 ? "" : "s")}";
+                download = installed.Length > 0 ? LauncherText.Pick("Update", "更新模组") : LauncherText.Pick("Download", "下载模组");
+                if (plan.RequiredCount > 0) download += LauncherText.Pick(
+                    $" with {plan.RequiredCount} required mod{(plan.RequiredCount == 1 ? "" : "s")}",
+                    $"（含 {plan.RequiredCount} 个前置模组）");
             }
         }
         _view.ShowWorkshopItem(item.Title, string.Join("\n\n", lines), download);
@@ -116,7 +125,9 @@ public partial class Launcher
         _view.SetNotice(null);
         if (!_login.HasStoredCredentials)
         {
-            _view.SetNotice(Notice.Failure("Steam Workshop unavailable", "Sign in to Steam first."));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Steam Workshop unavailable", "Steam 创意工坊不可用"),
+                LauncherText.Pick("Sign in to Steam first.", "请先登录 Steam。")));
             landing();
             return;
         }
@@ -134,7 +145,9 @@ public partial class Launcher
         catch (Exception error)
         {
             GD.PushError("Steam Workshop failed: " + error);
-            _view.SetNotice(Notice.Failure("Steam Workshop", error is InvalidDataException or WorkshopRequestException ? error.Message : SignInFailure.Describe(error, LauncherTheme.DeviceNoun())));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Steam Workshop", "Steam 创意工坊"),
+                error is InvalidDataException or WorkshopRequestException ? error.Message : SignInFailure.Describe(error, LauncherTheme.DeviceNoun())));
             landing();
         }
         finally { _workshopAttempt = null; }
@@ -151,9 +164,11 @@ public partial class Launcher
         var client = new WorkshopClient(_login.Connection);
         var items = await OffMainThread(() => client.SearchAsync(text), attempt);
         GD.Print($"Workshop search \"{text}\": {items.Count} items.");
-        ListWorkshop(items, items.Count == 0 ? $"Nothing on the Slay the Spire 2 Workshop matches \"{text}\"."
-            : text.Length == 0 ? "The most subscribed Slay the Spire 2 mods. Search, or open one to see what it needs."
-            : $"Slay the Spire 2 mods matching \"{text}\".");
+        ListWorkshop(items, items.Count == 0
+            ? LauncherText.Pick($"Nothing on the Slay the Spire 2 Workshop matches \"{text}\".", $"在《杀戮尖塔 2》创意工坊中未找到与“{text}”匹配的模组。")
+            : text.Length == 0
+                ? LauncherText.Pick("The most subscribed Slay the Spire 2 mods. Search, or open one to see what it needs.", "最热门的《杀戮尖塔 2》创意工坊模组。可搜索或点开查看详情及依赖。")
+                : LauncherText.Pick($"Slay the Spire 2 mods matching \"{text}\".", $"与“{text}”匹配的《杀戮尖塔 2》模组。"));
     }
 
     private async Task ListSubscribedAsync(CancellationToken attempt)
@@ -161,8 +176,11 @@ public partial class Launcher
         var client = new WorkshopClient(_login.Connection);
         var items = await OffMainThread(client.GetSubscribedAsync, attempt);
         GD.Print($"Workshop subscriptions: {items.Count} items.");
-        ListWorkshop(items, items.Count == 0 ? "This Steam account is not subscribed to any Slay the Spire 2 mods."
-            : "The Slay the Spire 2 mods this Steam account is subscribed to. Downloading one here does not change your subscriptions.");
+        ListWorkshop(items, items.Count == 0
+            ? LauncherText.Pick("This Steam account is not subscribed to any Slay the Spire 2 mods.", "此 Steam 账号尚未订阅任何《杀戮尖塔 2》模组。")
+            : LauncherText.Pick(
+                "The Slay the Spire 2 mods this Steam account is subscribed to. Downloading one here does not change your subscriptions.",
+                "此 Steam 账号已订阅的《杀戮尖塔 2》模组。在此下载不会改变你的 Steam 订阅状态。"));
     }
 
     private void ListWorkshop(IReadOnlyList<WorkshopItem> items, string status)
@@ -202,14 +220,20 @@ public partial class Launcher
         GD.Print("Workshop updates: ", updates.Count == 0 ? "none" : string.Join(", ", updates.Select(update => $"{update.Item.Id} to {update.Manifest}")));
         if (updates.Count == 0)
         {
-            _view.SetNotice(Notice.Success("Workshop mods up to date", "Each mod from the Steam Workshop is its latest version for this game."));
+            _view.SetNotice(Notice.Success(
+                LauncherText.Pick("Workshop mods up to date", "创意工坊模组已是最新"),
+                LauncherText.Pick("Each mod from the Steam Workshop is its latest version for this game.", "所有从 Steam 创意工坊安装的模组均已是当前游戏版本的最新版。")));
             ShowMods();
             return;
         }
         string names = string.Join("\n", updates.Select(update => update.Item.Title));
-        if (!await AskModAsync($"The Steam Workshop has updates for:\n{names}\n\nEach update replaces the copy on this {LauncherTheme.DeviceNoun()}; your saves and the mods' settings are kept. "
+        if (!await AskModAsync(LauncherText.Pick(
+            $"The Steam Workshop has updates for:\n{names}\n\nEach update replaces the copy on this {LauncherTheme.DeviceNoun()}; your saves and the mods' settings are kept. "
             + "A mod's new code runs inside the app with the same access the app has. An update whose code has something its copy here did not "
-            + "is asked about first.", "Update all"))
+            + "is asked about first.",
+            $"以下创意工坊模组有可用更新：\n{names}\n\n更新会替换此 {LauncherTheme.DeviceNoun()} 上的现有版本，存档和模组设置会保留。"
+            + "新版代码模组与应用同权限运行；若新增了先前版本未涉及的权限访问，安装前会再次向你确认。"),
+            LauncherText.Pick("Update all", "全部更新")))
         {
             ShowMods();
             return;
@@ -233,7 +257,9 @@ public partial class Launcher
             {
                 var download = downloads[index];
                 string folder = Path.Combine(staging, download.Item.Id.ToString(CultureInfo.InvariantCulture));
-                string label = downloads.Count == 1 ? $"Downloading {download.Item.Title}" : $"Downloading {download.Item.Title} ({index + 1} of {downloads.Count})";
+                string label = downloads.Count == 1
+                    ? LauncherText.Pick($"Downloading {download.Item.Title}", $"正在下载 {download.Item.Title}")
+                    : LauncherText.Pick($"Downloading {download.Item.Title} ({index + 1} of {downloads.Count})", $"正在下载 {download.Item.Title}（{index + 1} / {downloads.Count}）");
                 int reported = -1;
                 _view.ShowProgress(label + "...", -1, canGoBack: true);
                 await WorkshopDownloader.DownloadAsync(_login.Connection, SteamApp.Id, app, download.Manifest, folder, (done, total) =>
@@ -280,7 +306,7 @@ public partial class Launcher
             {
                 var download = downloads[index];
                 bool update = here.Contains(download.Item.Id);
-                _view.ShowWorking((update ? "Updating " : "Checking ") + download.Item.Title + "...");
+                _view.ShowWorking((update ? LauncherText.Pick("Updating ", "正在更新 ") : LauncherText.Pick("Checking ", "正在检查 ")) + download.Item.Title + "...");
                 var item = download.Item;
                 var source = new ModPackageSource($"the Steam Workshop item \"{item.Title}\"" + (authors.TryGetValue(item.Creator, out var author) ? " by " + author : ""),
                     ModSelectionSettings.Read(LauncherFolder).Workshop.Where(pair => pair.Value.Item == item.Id).Select(pair => pair.Key).ToHashSet());
@@ -288,14 +314,18 @@ public partial class Launcher
                 if (result == null)
                 {
                     _view.SetNotice(update
-                        ? Notice.Failure("Mod not updated", $"{item.Title} was not updated. The copy on this {LauncherTheme.DeviceNoun()} stays as it was.{AddedSoFar(added)}")
-                        : Notice.Failure("Mod not added", item.Title + " was not added." + AddedSoFar(added)));
+                        ? Notice.Failure(LauncherText.Pick("Mod not updated", "模组未更新"), LauncherText.Pick(
+                            $"{item.Title} was not updated. The copy on this {LauncherTheme.DeviceNoun()} stays as it was.{AddedSoFar(added)}",
+                            $"{item.Title} 未更新，此 {LauncherTheme.DeviceNoun()} 上的现有版本保持不变。{AddedSoFar(added)}"))
+                        : Notice.Failure(LauncherText.Pick("Mod not added", "未添加模组"), LauncherText.Pick(
+                            item.Title + " was not added." + AddedSoFar(added),
+                            $"未添加 {item.Title}。{AddedSoFar(added)}")));
                     break;
                 }
                 GD.Print($"Workshop install {download.Item.Id} {result.Status}: {result.Message}");
                 if (result.Status != ModImportStatus.Installed)
                 {
-                    _view.SetNotice(Notice.Failure("Mod not added", download.Item.Title + ": " + result.Message + AddedSoFar(added)));
+                    _view.SetNotice(Notice.Failure(LauncherText.Pick("Mod not added", "未添加模组"), download.Item.Title + ": " + result.Message + AddedSoFar(added)));
                     break;
                 }
                 var selection = ModSelectionSettings.Read(LauncherFolder)
@@ -307,15 +337,22 @@ public partial class Launcher
                 finished++;
             }
             if (finished == downloads.Count)
-                _view.SetNotice(Notice.Success(downloads.All(download => here.Contains(download.Item.Id)) ? "Mods updated" : added.Count == 1 ? "Mod added" : "Mods added",
-                    string.Join(", ", added) + (added.Count == 1 ? " is" : " are") + " installed. The Mods screen shows when the change applies."));
+                _view.SetNotice(Notice.Success(
+                    downloads.All(download => here.Contains(download.Item.Id))
+                        ? LauncherText.Pick("Mods updated", "模组已更新")
+                        : added.Count == 1 ? LauncherText.Pick("Mod added", "已添加模组") : LauncherText.Pick("Mods added", "已添加模组"),
+                    LauncherText.Pick(
+                        string.Join(", ", added) + (added.Count == 1 ? " is" : " are") + " installed. The Mods screen shows when the change applies.",
+                        string.Join("、", added) + " 已安装，生效时机请见模组页提示。")));
             if (code) await CheckModsAsync();
         }
         finally { _modInstalling = false; }
         ShowMods();
     }
 
-    private static string AddedSoFar(List<string> added) => added.Count == 0 ? "" : " Added before it: " + string.Join(", ", added) + ".";
+    private static string AddedSoFar(List<string> added) => added.Count == 0
+        ? ""
+        : LauncherText.Pick(" Added before it: " + string.Join(", ", added) + ".", " 此前已添加：" + string.Join("、", added) + "。");
 
     private Task<WorkshopAppInfo> WorkshopAppAsync(CancellationToken attempt) =>
         _workshopApp is { } known ? Task.FromResult(known) : ReadWorkshopAppAsync(attempt);
@@ -357,7 +394,9 @@ public partial class Launcher
         if (item.Problem != null) return item.Problem;
         string summary = item.Summary.ReplaceLineEndings(" ");
         if (summary.Length > 160) summary = summary[..157].TrimEnd() + "...";
-        return here.Contains(item.Id) ? ($"On this {LauncherTheme.DeviceNoun()}. " + summary).TrimEnd() : summary;
+        return here.Contains(item.Id)
+            ? (LauncherText.Pick($"On this {LauncherTheme.DeviceNoun()}. ", $"已安装在此 {LauncherTheme.DeviceNoun()} 上。") + summary).TrimEnd()
+            : summary;
     }
 
     private static string Size(ulong bytes) => bytes >= 1 << 20
@@ -365,5 +404,7 @@ public partial class Launcher
         : Math.Max(1, bytes >> 10).ToString(CultureInfo.InvariantCulture) + " KB";
 
     private static string Date(uint unixSeconds) =>
-        DateTimeOffset.FromUnixTimeSeconds(unixSeconds).ToLocalTime().ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+        LauncherText.IsChinese
+            ? DateTimeOffset.FromUnixTimeSeconds(unixSeconds).ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : DateTimeOffset.FromUnixTimeSeconds(unixSeconds).ToLocalTime().ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
 }

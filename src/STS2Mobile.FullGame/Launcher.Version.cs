@@ -33,7 +33,7 @@ public partial class Launcher
 
     /// <summary>The Game version row: asks Steam which builds it has now, then shows the version screen, with the game here even if Steam cannot be reached.</summary>
     private void ShowManage() =>
-        RunAsync(null, "Asking Steam which versions it has...", _ => Task.CompletedTask, CheckVersionsAsync).FireAndForget("Game version");
+        RunAsync(null, LauncherText.Pick("Asking Steam which versions it has...", "正在向 Steam 查询可用版本..."), _ => Task.CompletedTask, CheckVersionsAsync).FireAndForget("Game version");
 
     private async Task CheckVersionsAsync(CancellationToken attempt)
     {
@@ -65,7 +65,7 @@ public partial class Launcher
         var installed = Installed;
         string branch = VersionScreen.BranchOf(action, installed);
         GD.Print($"Version: {action} to {(branch.Length > 0 ? branch : "?")} from {(installed == null ? "an unknown game" : GameInstallMessages.Describe(installed))}.");
-        RunAsync(null, "Verifying Steam ownership...", _login.ConnectAndVerifyAsync, attempt =>
+        RunAsync(null, LauncherText.Pick("Verifying Steam ownership...", "正在验证 Steam 游戏所有权..."), _login.ConnectAndVerifyAsync, attempt =>
         {
             _view.Step = SetupStep.Download;
             return FinishAsync(_install.ReplaceAsync(branch, installed, attempt));
@@ -82,7 +82,9 @@ public partial class Launcher
         catch (Exception error) when (error is TypeLoadException or MissingMemberException or ReflectionTypeLoadException or FileNotFoundException or BadImageFormatException)
         {
             GD.PushError("The game could not be loaded: " + error);
-            _noGameReason = $"This game version does not run with this app ({error.GetType().Name}). Download another version.";
+            _noGameReason = LauncherText.Pick(
+                $"This game version does not run with this app ({error.GetType().Name}). Download another version.",
+                $"当前游戏版本无法在此应用中运行（{error.GetType().Name}），请下载其他版本。");
             return null;
         }
     }

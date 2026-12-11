@@ -19,11 +19,19 @@ namespace STS2Mobile.FullGame;
 /// </summary>
 public partial class Launcher : Control
 {
-    private const string Reopen = "The game is ready.\nClose the app and open it again from the Home Screen, and the game starts.";
-    private const string ReopenAfterFailure = "Close the app, then open it again.";
+    private static string Reopen => LauncherText.Pick(
+        "The game is ready.\nClose the app and open it again from the Home Screen, and the game starts.",
+        "游戏已准备就绪。\n请关闭本应用并从主屏幕重新打开，游戏将自动启动。");
+    private static string ReopenAfterFailure => LauncherText.Pick(
+        "Close the app, then open it again.",
+        "请关闭本应用，然后再重新打开。");
     private static string NoGame => EntryScreen.NoGameText(LauncherTheme.DeviceNoun());
-    private static string Damaged => $"The game's pack on this {LauncherTheme.DeviceNoun()} could not be opened. Download the game again.";
-    private const string Unsupported = "This game version does not run with this app.\nOpen the app again and choose another version under Game version.";
+    private static string Damaged => LauncherText.Pick(
+        $"The game's pack on this {LauncherTheme.DeviceNoun()} could not be opened. Download the game again.",
+        $"无法打开此 {LauncherTheme.DeviceNoun()} 上的游戏资源包，请重新下载游戏。");
+    private static string Unsupported => LauncherText.Pick(
+        "This game version does not run with this app.\nOpen the app again and choose another version under Game version.",
+        "当前游戏版本与本应用不兼容。\n请重新打开应用并在“游戏版本”中切换其他版本。");
     private const string OpenGameNext = "user://launcher/open-game-next-launch";
     private const string PlayWithoutWarmup = "play-without-warmup";
     private readonly CancellationTokenSource _stop = new();
@@ -73,7 +81,9 @@ public partial class Launcher : Control
         SessionStats.Mark("launcher-ready");
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new SessionStats());
         LauncherOrientation.UsePortrait(GetWindow());
+        LauncherTheme.SyncLanguage(LauncherFolder);
         LauncherTheme.SyncAppearance(LauncherFolder);
+        GD.Print($"Language: {LauncherLanguage.Format(LauncherTheme.ActiveLanguageMode)} ({LauncherTheme.CurrentLocale}).");
         GD.Print($"Appearance: {LauncherAppearance.Label(LauncherTheme.ActiveMode)} ({(LauncherTheme.IsDark ? "dark" : "light")}).");
         _view = new LauncherView(this);
         GD.Print($"Screen kept on: {DisplayServer.ScreenIsKeptOn()}.");
@@ -87,7 +97,7 @@ public partial class Launcher : Control
             ShowReopen(ReopenAfterFailure);
             return;
         }
-        _view.ShowWorking("Preparing the game...");
+        _view.ShowWorking(LauncherText.Pick("Preparing the game...", "正在准备游戏..."));
         StartupAsync().FireAndForget("Launcher startup");
     }
 
@@ -98,6 +108,7 @@ public partial class Launcher : Control
         if (_appearancePoll < 0.25) return;
         _appearancePoll = 0;
         if (LauncherTheme.PollSystemAppearance()) _view?.RefreshTheme();
+        if (LauncherTheme.PollSystemLanguage()) _view?.RefreshLanguage();
         _view?.RefreshSafeArea();
     }
 
@@ -178,12 +189,12 @@ public partial class Launcher : Control
     private void WireScreens()
     {
         _login.VerifyingOwnership += () => Callable.From(ShowVerifying).CallDeferred();
-        _view.PasswordSignInRequested += (account, password) => RunAsync(SetupStep.SignIn, "Connecting to Steam...", attempt =>
+        _view.PasswordSignInRequested += (account, password) => RunAsync(SetupStep.SignIn, LauncherText.Pick("Connecting to Steam...", "正在连接 Steam..."), attempt =>
         {
             _guard = new SteamGuardDialog(_view, attempt);
             return _login.SignInWithPasswordAsync(account, password, _guard, attempt);
         }, AfterSignInAsync).FireAndForget("Password sign-in");
-        _view.QrSignInRequested += () => RunAsync(SetupStep.SignIn, "Connecting to Steam...", attempt =>
+        _view.QrSignInRequested += () => RunAsync(SetupStep.SignIn, LauncherText.Pick("Connecting to Steam...", "正在连接 Steam..."), attempt =>
             _login.SignInQrAsync(challenge => Callable.From(() => ShowChallenge(challenge, attempt)).CallDeferred(), attempt), AfterSignInAsync)
             .FireAndForget("QR sign-in");
         _view.GuardCodeSubmitted += code => _guard?.Submit(code);
@@ -210,7 +221,7 @@ public partial class Launcher : Control
             GD.Print($"Steam multiplayer this launch: {(_steamMultiplayer ? "on" : "off")}.");
             ShowEntry();
         };
-        _view.DownloadRequested += carryOn => RunAsync(SetupStep.Ownership, "Verifying Steam ownership...", _login.ConnectAndVerifyAsync, carryOn ? AfterSignInAsync : ChooseVersionAsync).FireAndForget("Download");
+        _view.DownloadRequested += carryOn => RunAsync(SetupStep.Ownership, LauncherText.Pick("Verifying Steam ownership...", "正在验证 Steam 游戏所有权..."), _login.ConnectAndVerifyAsync, carryOn ? AfterSignInAsync : ChooseVersionAsync).FireAndForget("Download");
         _view.DeleteRequested += () => RunAsync(null, "", _ => Task.CompletedTask, DeleteGameAsync).FireAndForget("Delete");
     }
 
@@ -220,7 +231,7 @@ public partial class Launcher : Control
         if (_attempt == null) return;
         // Leaves a launch past setup, and the last step of one going straight to the game, as they are.
         if (_view.Step != SetupStep.Play && (_noGameReason != null || _view.Step != null)) _view.Step = SetupStep.Ownership;
-        _view.ShowProgress("Verifying Steam ownership...", -1, canGoBack: true);
+        _view.ShowProgress(LauncherText.Pick("Verifying Steam ownership...", "正在验证 Steam 游戏所有权..."), -1, canGoBack: true);
     }
 
     /// <summary>
@@ -238,7 +249,7 @@ public partial class Launcher : Control
         RunAsync(_view.Step == null ? null : SetupStep.Play, ModChangesPending ? PreparingModChanges : Starting, _ => Task.CompletedTask, PlayAsync).FireAndForget("Play");
     }
 
-    private string Starting => _codeMods ? ModSignIn.Starting(_steamMultiplayer) : "Starting the game...";
+    private string Starting => _codeMods ? ModSignIn.Starting(_steamMultiplayer) : LauncherText.Pick("Starting the game...", "正在启动游戏...");
 
     private async Task PlayAsync(CancellationToken attempt)
     {
@@ -265,23 +276,23 @@ public partial class Launcher : Control
     /// </summary>
     private async Task<bool> LockForCodeModsAsync(CancellationToken attempt)
     {
-        if (!await _view.AskAsync(ModSignIn.LockQuestion, ModSignIn.LockConfirm, ModSignIn.LockCancel, canGoBack: true, heading: ModSignIn.Heading, cancel: attempt))
+        if (!await _view.AskAsync(ModSignIn.LockQuestionText, ModSignIn.LockConfirmText, ModSignIn.LockCancelText, canGoBack: true, heading: ModSignIn.HeadingText, cancel: attempt))
         {
             ShowEntry();
             return false;
         }
-        _view.ShowWorking(SteamAccount.Working);
+        _view.ShowWorking(SteamAccount.WorkingText);
         bool done;
         try { done = await _login.SetTokenLockAsync(true, attempt); }
         catch (SteamTokenUnavailableException error) when (error.InnerException != null) { done = false; }
         if (!done)
         {
-            _view.SetNotice(Notice.Failure("Not changed", SteamAccount.NotChanged));
+            _view.SetNotice(Notice.Failure(LauncherText.Pick("Not changed", "未更改"), SteamAccount.NotChangedText));
             ShowEntry();
             return false;
         }
         GD.Print($"Steam sign-in lock turned on to play with code mods (in use: {_login.TokenLocked}).");
-        if (!_login.TokenLocked) _view.SetNotice(Notice.Failure("No passcode", ModSignIn.NoPasscodeFor(LauncherTheme.DeviceNoun())));
+        if (!_login.TokenLocked) _view.SetNotice(Notice.Failure(LauncherText.Pick("No passcode", "未设置锁屏密码"), ModSignIn.NoPasscodeFor(LauncherTheme.DeviceNoun())));
         _view.ShowProgress(Starting, -1, canGoBack: true);
         return true;
     }
@@ -299,23 +310,31 @@ public partial class Launcher : Control
             {
                 GD.PushError("Game preparation failed: " + error);
                 // What it already did is kept, so trying again does not start over.
-                await _view.AskAsync(PreparationFailure(error), "Try again");
-                _view.ShowProgress("Preparing the game...", -1);
+                await _view.AskAsync(PreparationFailure(error), LauncherText.Pick("Try again", "重试"));
+                _view.ShowProgress(LauncherText.Pick("Preparing the game...", "正在准备游戏..."), -1);
             }
         }
     }
 
     private static string PreparationFailure(Exception error) => error switch
     {
-        IOException { HResult: 28 } => $"This {LauncherTheme.DeviceNoun()} ran out of space while preparing the game. Free up some space and try again.",
-        _ => "The game could not be prepared (" + error.GetType().Name + "). What was done is kept, so trying again carries on.",
+        IOException { HResult: 28 } => LauncherText.Pick(
+            $"This {LauncherTheme.DeviceNoun()} ran out of space while preparing the game. Free up some space and try again.",
+            $"准备游戏时此 {LauncherTheme.DeviceNoun()} 存储空间不足，请清理空间后重试。"),
+        _ => LauncherText.Pick(
+            "The game could not be prepared (" + error.GetType().Name + "). What was done is kept, so trying again carries on.",
+            $"准备游戏失败（{error.GetType().Name}）。已完成的部分会保留，重试将从断点继续。"),
     };
 
     private void ShowTextures(int done, int total)
     {
         _view.Step = SetupStep.Prepare;
-        if (done < total) _view.ShowProgress($"Converting the game's textures for this {LauncherTheme.DeviceNoun()}: {done} of {total}.\nThis happens once. If you leave this app, it carries on from here when you come back.", done / (double)total);
-        else _view.ShowProgress("Writing the game's pack.\nThis happens once and is nearly done.", -1);
+        if (done < total) _view.ShowProgress(LauncherText.Pick(
+            $"Converting the game's textures for this {LauncherTheme.DeviceNoun()}: {done} of {total}.\nThis happens once. If you leave this app, it carries on from here when you come back.",
+            $"正在为此 {LauncherTheme.DeviceNoun()} 转换游戏贴图：{done} / {total}。\n此过程只需执行一次，切出应用后返回会继续进行。"), done / (double)total);
+        else _view.ShowProgress(LauncherText.Pick(
+            "Writing the game's pack.\nThis happens once and is nearly done.",
+            "正在写入游戏资源包。\n此过程只需执行一次，即将完成。"), -1);
     }
 
     /// <summary>
@@ -341,7 +360,9 @@ public partial class Launcher : Control
             catch (Exception error)
             {
                 GD.PushError("Shader warmup stopped early: " + error.GetType().Name + ": " + error.Message);
-                ShowReopen("Some effects could not be prepared. Close and reopen the app to play. Effects may pause briefly the first time they appear.",
+                ShowReopen(LauncherText.Pick(
+                    "Some effects could not be prepared. Close and reopen the app to play. Effects may pause briefly the first time they appear.",
+                    "部分特效未能完成预热。请关闭并重新打开应用即可游玩，部分特效首次出现时可能会有短暂卡顿。"),
                     openGameNext: true, skipWarmup: true);
                 return;
             }
@@ -409,7 +430,9 @@ public partial class Launcher : Control
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            _view.SetNotice(Notice.Failure("Mods unchanged", "The choice could not be saved. Try again."));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Mods unchanged", "模组设置未更改"),
+                LauncherText.Pick("The choice could not be saved. Try again.", "无法保存设置，请重试。")));
         }
         ShowMods(preserveScroll: scroll);
     }
@@ -479,12 +502,16 @@ public partial class Launcher : Control
         // The game that was there is gone, so nothing can go back to it.
         _noGameReason = NoGame;
         _view.Step = SetupStep.Prepare;
-        _view.ShowProgress($"Patching the game's code for this {LauncherTheme.DeviceNoun()}.", -1);
+        _view.ShowProgress(LauncherText.Pick(
+            $"Patching the game's code for this {LauncherTheme.DeviceNoun()}.",
+            $"正在为此 {LauncherTheme.DeviceNoun()} 修补游戏代码..."), -1);
         var prepared = await PrepareGameAsync();
         if (prepared.Status == PreparationStatus.Prepared) await FinishSetupAsync();
         else
         {
-            _view.SetNotice(Notice.Failure("Not prepared", prepared.Message ?? "The downloaded game could not be prepared. Download the game again."));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Not prepared", "准备失败"),
+                prepared.Message ?? LauncherText.Pick("The downloaded game could not be prepared. Download the game again.", "无法准备已下载的游戏，请重新下载。")));
             ShowEntry();
         }
     }
@@ -504,12 +531,12 @@ public partial class Launcher : Control
     private async Task SignOutAsync(CancellationToken attempt)
     {
         string device = LauncherTheme.DeviceNoun();
-        if (!await _view.AskAsync(SignOut.QuestionFor(device), SignOut.ConfirmLabel, SignOut.CancelLabel, canGoBack: true, heading: SignOut.Heading, cancel: attempt))
+        if (!await _view.AskAsync(SignOut.QuestionFor(device), SignOut.ConfirmLabelText, SignOut.CancelLabelText, canGoBack: true, heading: SignOut.HeadingText, cancel: attempt))
         {
             ShowEntry();
             return;
         }
-        _view.ShowWorking(SignOut.Working);
+        _view.ShowWorking(SignOut.WorkingText);
         var result = await _login.SignOutAsync(attempt);
         _view.SetNotice(SignOut.Result(result, device));
         ShowEntry();
@@ -519,12 +546,12 @@ public partial class Launcher : Control
     private async Task SwitchTokenLockAsync(CancellationToken attempt)
     {
         bool wanted = !_login.LockToken;
-        _view.ShowWorking(SteamAccount.Working);
+        _view.ShowWorking(SteamAccount.WorkingText);
         bool done;
         try { done = await _login.SetTokenLockAsync(wanted, attempt); }
         catch (SteamTokenUnavailableException error) when (error.InnerException != null) { done = false; }
-        if (!done) _view.SetNotice(Notice.Failure("Not changed", SteamAccount.NotChanged));
-        else if (wanted && !_login.TokenLocked) _view.SetNotice(Notice.Failure("No passcode", SteamAccount.NoPasscodeFor(LauncherTheme.DeviceNoun())));
+        if (!done) _view.SetNotice(Notice.Failure(LauncherText.Pick("Not changed", "未更改"), SteamAccount.NotChangedText));
+        else if (wanted && !_login.TokenLocked) _view.SetNotice(Notice.Failure(LauncherText.Pick("No passcode", "未设置锁屏密码"), SteamAccount.NoPasscodeFor(LauncherTheme.DeviceNoun())));
         ShowAccount();
     }
 
@@ -614,7 +641,7 @@ public partial class Launcher : Control
     /// </summary>
     private async Task<bool> SignInForMultiplayerAsync(SteamConnection connection, CancellationToken attempt)
     {
-        _view.ShowProgress(ModSignIn.SigningIn, -1, canGoBack: true);
+        _view.ShowProgress(ModSignIn.SigningInText, -1, canGoBack: true);
         connection.SuspendIdleTimeout();
         try
         {
@@ -623,7 +650,7 @@ public partial class Launcher : Control
         catch (Exception error) when (error is not OperationCanceledException)
         {
             GD.PushWarning("Steam multiplayer sign-in failed: " + error.GetType().Name + ": " + error.Message);
-            _view.SetNotice(Notice.Failure(ModSignIn.NotSignedIn, SignInFailure.Describe(error, LauncherTheme.DeviceNoun()) + ModSignIn.PlayWithout));
+            _view.SetNotice(Notice.Failure(ModSignIn.NotSignedInText, SignInFailure.Describe(error, LauncherTheme.DeviceNoun()) + ModSignIn.PlayWithoutText));
             ShowEntry();
             return false;
         }
@@ -659,8 +686,9 @@ public partial class Launcher : Control
         {
             if (done % 10 == 0 || done == total)
                 GD.Print($"Warmup: {done} of {total} at {DateTime.Now:HH:mm:ss}. Footprint {MemoryFootprint.Read().Current / (1024 * 1024)} MB, thermal state {DevicePower.ThermalState()}.");
-            _view.ShowOverEngine(
-                $"Preparing effects for this {LauncherTheme.DeviceNoun()}: step {done} of {total}.\nThis takes a few minutes. If you leave the app, it carries on when you come back.", done / (double)Math.Max(total, 1));
+            _view.ShowOverEngine(LauncherText.Pick(
+                $"Preparing effects for this {LauncherTheme.DeviceNoun()}: step {done} of {total}.\nThis takes a few minutes. If you leave the app, it carries on when you come back.",
+                $"正在为此 {LauncherTheme.DeviceNoun()} 预热着色器特效：步骤 {done} / {total}。\n大约需要几分钟，切出应用后返回会继续进行。"), done / (double)Math.Max(total, 1));
         }, attempt);
     }
 
@@ -668,7 +696,9 @@ public partial class Launcher : Control
     {
         if (attempt.IsCancellationRequested) return;
         using Image code = LauncherView.RenderChallenge(challenge);
-        _view.ShowQr(code, "Scan this code with the Steam app on another device and approve the sign-in.");
+        _view.ShowQr(code, LauncherText.Pick(
+            "Scan this code with the Steam app on another device and approve the sign-in.",
+            "请使用另一台设备上的 Steam 手机应用扫描此二维码并确认登录。"));
     }
 
     /// <summary>Back leaves an attempt that is waiting on the player, or returns from a form to the first screen.</summary>
@@ -690,14 +720,16 @@ public partial class Launcher : Control
         if (error is MissingMemberException or TypeLoadException)
             ShowReopen(Unsupported);
         else if (_entry?.GameCreated == true)
-            ShowReopen("The game could not finish starting (" + error.GetType().Name + ").\n" + ReopenAfterFailure);
+            ShowReopen(LauncherText.Pick(
+                "The game could not finish starting (" + error.GetType().Name + ").\n" + ReopenAfterFailure,
+                $"游戏未能完成启动（{error.GetType().Name}）。\n" + ReopenAfterFailure));
         else
         {
             bool atStart = _gameStartFailed;
             _gameStartFailed = false;
             _view.SetNotice(atStart
-                ? Notice.Failure("Game did not start", SignInFailure.DescribeGameStart(error))
-                : Notice.Failure("Could not continue", SignInFailure.Describe(error, LauncherTheme.DeviceNoun())));
+                ? Notice.Failure(LauncherText.Pick("Game did not start", "游戏未能启动"), SignInFailure.DescribeGameStart(error))
+                : Notice.Failure(LauncherText.Pick("Could not continue", "无法继续"), SignInFailure.Describe(error, LauncherTheme.DeviceNoun())));
             ShowEntry(failed: !atStart);
         }
     }
@@ -712,6 +744,7 @@ public partial class Launcher : Control
             if (!_gameStarted)
             {
                 if (LauncherTheme.SyncAppearance(LauncherFolder)) _view?.RefreshTheme();
+                if (LauncherTheme.SyncLanguage(LauncherFolder)) _view?.RefreshLanguage();
                 _view?.RefreshSafeArea();
             }
         }

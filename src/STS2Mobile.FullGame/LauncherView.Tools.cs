@@ -35,8 +35,8 @@ public sealed partial class LauncherView
         _aboutSection.AddThemeConstantOverride("separation", 28);
         page.AddChild(_aboutSection);
 
-        _unlockAll = MakePrimaryAction(ToolsScreen.UnlockLabel, () => UnlockAllRequested?.Invoke());
-        _cancelUnlockAll = MakeSecondaryAction(ToolsScreen.CancelQueuedLabel, () => UnlockAllCancelRequested?.Invoke());
+        _unlockAll = MakePrimaryAction(ToolsScreen.UnlockLabelText, () => UnlockAllRequested?.Invoke());
+        _cancelUnlockAll = MakeSecondaryAction(ToolsScreen.CancelQueuedLabelText, () => UnlockAllCancelRequested?.Invoke());
         foreach (Button button in new[] { _unlockAll, _cancelUnlockAll })
         {
             button.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -58,14 +58,14 @@ public sealed partial class LauncherView
 
         var header = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         header.AddThemeConstantOverride("separation", 12);
-        var title = LauncherTheme.Text("Unlock all", LauncherTheme.BodyStrong, LauncherTheme.CardTitleSize, LauncherTheme.Ink);
+        var title = LauncherTheme.Text(ToolsScreen.UnlockLabelText, LauncherTheme.BodyStrong, LauncherTheme.CardTitleSize, LauncherTheme.Ink);
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         header.AddChild(title);
         var (pillText, pillFill, pillFg) = state switch
         {
-            UnlockAllState.Queued => ("Queued", LauncherTheme.AccentFill, LauncherTheme.Accent),
-            UnlockAllState.Unavailable => ("Unavailable", LauncherTheme.SurfaceElevated, LauncherTheme.InkTertiary),
-            _ => ("Ready", LauncherTheme.SuccessFill, LauncherTheme.SuccessText),
+            UnlockAllState.Queued => (LauncherText.Pick("Queued", "已排队"), LauncherTheme.AccentFill, LauncherTheme.Accent),
+            UnlockAllState.Unavailable => (LauncherText.Pick("Unavailable", "不可用"), LauncherTheme.SurfaceElevated, LauncherTheme.InkTertiary),
+            _ => (LauncherText.Pick("Ready", "可用"), LauncherTheme.SuccessFill, LauncherTheme.SuccessText),
         };
         header.AddChild(LauncherControls.Pill(pillText, pillFill, pillFg));
         box.AddChild(header);
@@ -80,14 +80,17 @@ public sealed partial class LauncherView
         _toolsSection.AddChild(unlockAllCard);
 
         var used = storage ?? new StorageBreakdown(0, 0, 0, 0);
-        var storageGroup = LauncherControls.Section("Storage", out var storageRows,
-            "After the shader cache is cleared, the app prepares effects again when it is reopened. The game is not downloaded again.");
+        var storageGroup = LauncherControls.Section(
+            LauncherText.Pick("Storage", "存储空间"), out var storageRows,
+            LauncherText.Pick(
+                "After the shader cache is cleared, the app prepares effects again when it is reopened. The game is not downloaded again.",
+                "清除着色器缓存后，重新打开应用时会再次预热特效，无需重新下载游戏。"));
         (string Label, long Bytes)[] breakdown =
         [
-            ("Game files", used.GameBytes),
-            ("Mods", used.ModsBytes),
-            ("Save backups", used.SaveBackupsBytes),
-            ("Shader cache", used.ShaderCacheBytes),
+            (LauncherText.Pick("Game files", "游戏文件"), used.GameBytes),
+            (LauncherText.Pick("Mods", "模组"), used.ModsBytes),
+            (LauncherText.Pick("Save backups", "存档备份"), used.SaveBackupsBytes),
+            (LauncherText.Pick("Shader cache", "着色器缓存"), used.ShaderCacheBytes),
         ];
         for (int i = 0; i < breakdown.Length; i++)
         {
@@ -97,9 +100,9 @@ public sealed partial class LauncherView
         storageRows.AddChild(LauncherControls.InsetDivider(32));
         var clearCacheRow = LauncherControls.MakeGroupedRow(
             ToolsScreen.ClearShaderCacheLabel,
-            ToolsScreen.ClearShaderCacheLabel,
-            "Prepares effects again at the next start, with no new download",
-            used.ShaderCacheBytes > 0 ? AppStorage.FormatBytes(used.ShaderCacheBytes) : "Empty",
+            ToolsScreen.ClearShaderCacheLabelText,
+            LauncherText.Pick("Prepares effects again at the next start, with no new download", "下次启动时重新预热特效，无需重新下载游戏"),
+            used.ShaderCacheBytes > 0 ? AppStorage.FormatBytes(used.ShaderCacheBytes) : LauncherText.Pick("Empty", "空"),
             used.ShaderCacheBytes > 0 ? LauncherTheme.InkSecondary : LauncherTheme.InkTertiary,
             LauncherIconKind.Refresh, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
             disclosure: false, destructive: false,
@@ -108,12 +111,12 @@ public sealed partial class LauncherView
         _dynamicButtons.Add(clearCacheBtn);
         _toolsSection.AddChild(storageGroup);
 
-        var recovery = LauncherControls.Section("Recovery", out var recRows);
+        var recovery = LauncherControls.Section(LauncherText.Pick("Recovery", "备份与恢复"), out var recRows);
         var backupsRow = LauncherControls.MakeGroupedRow(
             BackupsButtonLabel,
-            "Save backups",
-            "Back up, export, import, and restore local saves",
-            backupCount == 0 ? "None" : $"{backupCount} saved",
+            LauncherText.Pick("Save backups", "存档备份"),
+            LauncherText.Pick("Back up, export, import, and restore local saves", "备份、导出、导入与恢复本地存档"),
+            backupCount == 0 ? LauncherText.Pick("None", "无") : LauncherText.Pick($"{backupCount} saved", $"已存 {backupCount} 份"),
             backupCount > 0 ? LauncherTheme.InkSecondary : LauncherTheme.InkTertiary,
             LauncherIconKind.Backup, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
             disclosure: true, destructive: false,
@@ -122,13 +125,15 @@ public sealed partial class LauncherView
         _dynamicButtons.Add(backupsBtn);
         _toolsSection.AddChild(recovery);
 
-        var diagnostics = LauncherControls.Section("Diagnostics", out var diagRows);
+        var diagnostics = LauncherControls.Section(LauncherText.Pick("Diagnostics", "诊断"), out var diagRows);
         if (canShareLog)
         {
             var logRow = LauncherControls.MakeGroupedRow(
                 ToolsScreen.ShareGameLogLabel,
-                ToolsScreen.ShareGameLogLabel,
-                "Last game launch's log (with watch.log if present). Includes your Steam account number.",
+                ToolsScreen.ShareGameLogLabelText,
+                LauncherText.Pick(
+                    "Last game launch's log (with watch.log if present). Includes your Steam account number.",
+                    "上次启动的游戏日志（如有 watch.log 会一并包含）。内含你的 Steam 账号 ID。"),
                 null, null,
                 LauncherIconKind.Tools, LauncherTheme.Accent, LauncherTheme.OnAccent,
                 disclosure: false, destructive: false,
@@ -138,15 +143,17 @@ public sealed partial class LauncherView
         }
         else
         {
-            diagRows.AddChild(StorageMetricRow(ToolsScreen.ShareGameLogLabel, "No log yet"));
+            diagRows.AddChild(StorageMetricRow(ToolsScreen.ShareGameLogLabelText, LauncherText.Pick("No log yet", "暂无日志")));
         }
         _toolsSection.AddChild(diagnostics);
 
+        _unlockAll.Text = ToolsScreen.UnlockLabelText;
+        _cancelUnlockAll.Text = ToolsScreen.CancelQueuedLabelText;
         var visible = new List<Control> { _toolsSection };
         if (state == UnlockAllState.Offered) visible.Add(_unlockAll);
         if (state == UnlockAllState.Queued) visible.Add(_cancelUnlockAll);
         visible.Add(_back);
-        Show(null, "", form: false, navTitle: ToolsScreen.Heading, visible: visible.ToArray(), logOverride: statusText);
+        Show(null, "", form: false, navTitle: ToolsScreen.HeadingText, visible: visible.ToArray(), logOverride: statusText);
         _lastDynamicRebuild = () => ShowTools(state, backupCount, storage, canShareLog);
     }
 
@@ -188,7 +195,9 @@ public sealed partial class LauncherView
             top.AddChild(LauncherControls.Pill($"v{known.Version} ({known.Build})", LauncherTheme.SurfaceElevated, LauncherTheme.InkSecondary));
         idBox.AddChild(top);
         var fanNote = LauncherTheme.Text(
-            "An unofficial fan project, not made or endorsed by Mega Crit. This app holds none of the game: it downloads Slay the Spire 2 from Steam after you sign in with an account that owns it.",
+            LauncherText.Pick(
+                "An unofficial fan project, not made or endorsed by Mega Crit. This app holds none of the game: it downloads Slay the Spire 2 from Steam after you sign in with an account that owns it.",
+                "非官方玩家自制项目，与 Mega Crit 无关且未获其背书。本应用不包含任何游戏文件：登录拥有正版《杀戮尖塔 2》的 Steam 账号后，将直接从 Steam 下载游戏。"),
             LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
         fanNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         fanNote.AddThemeConstantOverride("line_spacing", 8);
@@ -196,7 +205,7 @@ public sealed partial class LauncherView
         appCard.AddChild(idBox);
         _aboutSection.AddChild(appCard);
 
-        var privacy = LauncherControls.Section("Privacy & network", out var privRows);
+        var privacy = LauncherControls.Section(LauncherText.Pick("Privacy & network", "隐私与网络"), out var privRows);
         var privPad = new MarginContainer();
         privPad.AddThemeConstantOverride("margin_left", 32);
         privPad.AddThemeConstantOverride("margin_right", 32);
@@ -211,11 +220,11 @@ public sealed partial class LauncherView
         privRows.AddChild(privPad);
         _aboutSection.AddChild(privacy);
 
-        var links = LauncherControls.Section("Links", out var linkRows);
+        var links = LauncherControls.Section(LauncherText.Pick("Links", "链接"), out var linkRows);
         var storeRow = LauncherControls.MakeGroupedRow(
             AboutScreen.StoreLabel,
-            AboutScreen.StoreLabel,
-            "Opens store.steampowered.com in your browser after you confirm",
+            AboutScreen.StoreLabelText,
+            LauncherText.Pick("Opens store.steampowered.com in your browser after you confirm", "确认后将在浏览器中打开 store.steampowered.com"),
             null, null,
             LauncherIconKind.ExternalLink, LauncherTheme.Accent, LauncherTheme.OnAccent,
             disclosure: true, destructive: false,
@@ -224,7 +233,7 @@ public sealed partial class LauncherView
         _dynamicButtons.Add(storeBtn);
         _aboutSection.AddChild(links);
 
-        var licenses = LauncherControls.Section(AboutScreen.NoticesHeading, out var licRows, AboutScreen.NoticesFooter);
+        var licenses = LauncherControls.Section(AboutScreen.NoticesHeadingText, out var licRows, AboutScreen.NoticesFooterText);
         for (int i = 0; i < AboutScreen.Notices.Count; i++)
         {
             if (i > 0) licRows.AddChild(LauncherControls.InsetDivider(32));
@@ -249,7 +258,7 @@ public sealed partial class LauncherView
         }
         _aboutSection.AddChild(licenses);
 
-        Show(null, "", form: false, navTitle: AboutScreen.Heading, visible: [_aboutSection, _back], logOverride: AboutScreen.Status(version, LauncherTheme.DeviceNoun()));
+        Show(null, "", form: false, navTitle: AboutScreen.HeadingText, visible: [_aboutSection, _back], logOverride: AboutScreen.Status(version, LauncherTheme.DeviceNoun()));
         _lastDynamicRebuild = () => ShowAbout(version);
     }
 }

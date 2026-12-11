@@ -50,7 +50,7 @@ public sealed class GameInstallFlow
     {
         try
         {
-            _view.ShowProgress("Asking Steam which versions it has...", -1, canGoBack: true);
+            _view.ShowProgress(LauncherText.Pick("Asking Steam which versions it has...", "正在向 Steam 查询可用版本..."), -1, canGoBack: true);
             var builds = await ReadBuildsAsync(attempt);
             // Only what can run is offered: an untested build's code is fetched alone and checked first.
             var normal = await CheckCodeAsync(_installer.Check(builds.Normal), attempt);
@@ -62,7 +62,9 @@ public sealed class GameInstallFlow
             // Only a real choice is asked. With one version to offer, the question is whether to download it.
             if (!normalUsable) return await ConfirmAndDownloadAsync(beta, installed, normal, "Stable", attempt);
             if (!betaUsable) return await ConfirmAndDownloadAsync(normal, installed, beta, "Beta", attempt);
-            bool chooseNormal = await AskAsync(GameInstallMessages.ChooseVersion, "Normal version", "Beta version", attempt);
+            bool chooseNormal = await AskAsync(GameInstallMessages.ChooseVersionText,
+                LauncherText.Pick("Normal version", "正式版（Stable）"),
+                LauncherText.Pick("Beta version", "测试版（Beta）"), attempt);
             return await ConfirmAndDownloadAsync(chooseNormal ? normal : beta, installed, null, null, attempt);
         }
         catch (Exception error) when (error is not OperationCanceledException || !attempt.IsCancellationRequested)
@@ -80,7 +82,7 @@ public sealed class GameInstallFlow
     {
         try
         {
-            _view.ShowProgress("Asking Steam for its current build...", -1, canGoBack: true);
+            _view.ShowProgress(LauncherText.Pick("Asking Steam for its current build...", "正在查询 Steam 当前构建..."), -1, canGoBack: true);
             var builds = await ReadBuildsAsync(attempt);
             var check = await CheckCodeAsync(_installer.Check(builds.For(branch)), attempt);
             if (check.Problem != GameVersionProblem.None) return GameInstallMessages.Problem(check, GameInstallMessages.Name(branch), LauncherTheme.DeviceNoun());
@@ -97,8 +99,9 @@ public sealed class GameInstallFlow
     public async Task DeleteAsync(CancellationToken attempt)
     {
         long? bytes = _installer.Pending != null ? null : await Task.Run(() => _installer.GameBytes, attempt);
-        await AskAsync(GameInstallMessages.ConfirmDelete(bytes, LauncherTheme.DeviceNoun()), "Delete the game", null, attempt, heading: "Delete the game");
-        _view.ShowProgress("Deleting the game...", -1);
+        string deleteLabel = VersionScreen.DeleteLabelText;
+        await AskAsync(GameInstallMessages.ConfirmDelete(bytes, LauncherTheme.DeviceNoun()), deleteLabel, null, attempt, heading: deleteLabel);
+        _view.ShowProgress(LauncherText.Pick("Deleting the game...", "正在删除游戏..."), -1);
         await Task.Run(_installer.Delete, CancellationToken.None);
     }
 
@@ -110,8 +113,9 @@ public sealed class GameInstallFlow
             var check = _installer.CheckPending(pending);
             using var depot = await OpenAsync(check, attempt);
             var plan = _installer.Plan(check.Profile, depot.Manifest);
-            check = CheckSpace(check, plan, "chosen");
-            if (check.Problem != GameVersionProblem.None) return GameInstallMessages.Problem(check, "chosen", LauncherTheme.DeviceNoun());
+            string chosenName = LauncherText.Pick("chosen", "所选版本");
+            check = CheckSpace(check, plan, chosenName);
+            if (check.Problem != GameVersionProblem.None) return GameInstallMessages.Problem(check, chosenName, LauncherTheme.DeviceNoun());
             return await DownloadAsync(check, depot, plan, null, attempt);
         }
         catch (Exception error) when (error is not OperationCanceledException || !attempt.IsCancellationRequested)
@@ -131,11 +135,11 @@ public sealed class GameInstallFlow
         // Before anything is deleted.
         if (check.Problem != GameVersionProblem.None) return GameInstallMessages.Problem(check, name, device);
         long download = GameInstaller.DownloadBytes(plan);
-        await AskAsync(GameInstallMessages.Confirm(check, download, _installer.HasGameFiles, installed, other, otherName, device), "Download", null, attempt);
+        await AskAsync(GameInstallMessages.Confirm(check, download, _installer.HasGameFiles, installed, other, otherName, device), LauncherText.Pick("Download", "开始下载"), null, attempt);
         string? backup = null;
         if (GameInstallMessages.IsSwitch(installed, branch))
         {
-            _view.ShowProgress("Copying your saves to a backup...", -1);
+            _view.ShowProgress(ToolsScreen.WorkingText, -1);
             try { backup = await Task.Run(() => SaveBackup.Copy(ProjectSettings.GlobalizePath("user://"), SaveBackup.BeforeSwitchTo(branch), DateTime.UtcNow), attempt); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
@@ -183,7 +187,7 @@ public sealed class GameInstallFlow
 
     private async Task<SteamDepot> OpenAsync(GameVersionCheck check, CancellationToken attempt)
     {
-        _view.ShowProgress("Asking Steam for the game's file list...", -1, canGoBack: true);
+        _view.ShowProgress(LauncherText.Pick("Asking Steam for the game's file list...", "正在向 Steam 获取游戏文件列表..."), -1, canGoBack: true);
         return await SteamDepot.OpenAsync(_login.Connection, SteamApp.Id, GameLayout.Depot, check.Build!.ManifestId, check.Build.Branch, attempt);
     }
 
@@ -191,7 +195,7 @@ public sealed class GameInstallFlow
     {
         // The figure the player was asked about: what comes over the network, not what it unpacks to.
         long wire = GameInstaller.DownloadBytes(plan);
-        _view.ShowProgress("Getting ready to download...", -1);
+        _view.ShowProgress(LauncherText.Pick("Getting ready to download...", "正在准备下载..."), -1);
         await Task.Run(() =>
         {
             _installer.Begin(check.Build!.Branch, check.Build.ManifestId, check.Build.BuildId);

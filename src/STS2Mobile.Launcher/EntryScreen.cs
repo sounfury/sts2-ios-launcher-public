@@ -1,3 +1,5 @@
+using STS2Mobile.Platform;
+
 namespace STS2Mobile.Launcher;
 
 /// <summary>Which first screen the launcher shows: nothing goes to Steam until the player chooses on it.</summary>
@@ -42,15 +44,33 @@ public sealed record HomeRow(string Label, string Value);
 /// <param name="OfferGameVersion">The game version screen is reachable from here.</param>
 /// <param name="SteamMultiplayer">The home screen's Steam multiplayer choice for this launch, or null where it is not offered.</param>
 public sealed record EntryScreen(EntryKind Kind, string Heading, string Status, string PrimaryAction, IReadOnlyList<HomeRow> Rows, bool OfferSignInAgain, bool OfferGameVersion,
-    bool? SteamMultiplayer = null)
+    bool? SteamMultiplayer = null, bool UpdateAvailable = false, bool ModChangesPending = false, bool OfflineReady = false)
 {
     public const string DownloadUnderWay = "The download stopped before it finished.\nIt carries on from where it was.";
 
-    public static string WelcomeText(string device = "iPhone") => $"Sign in to Steam to verify that you own the game.\nThis app keeps its saves in its own {device} sandbox.";
-    public static string WelcomeNoGameText(string device = "iPhone") => $"Sign in to Steam to download the game you own.\nThis app holds none of it, and keeps its saves in its own {device} sandbox.";
-    public static string NoGameText(string device = "iPhone") => $"The game is not on this {device} yet.";
-    public static string ReadyText(string device = "iPhone") => $"The game is on this {device}. Nothing is sent to Steam until you press Play.";
-    public static string ReadyOfflineText(string device = "iPhone") => $"The game is on this {device}. Play needs no connection to Steam, so it works offline too.";
+    public static string WelcomeText(string device = "iPhone") => LauncherText.Pick(
+        $"Sign in to Steam to verify that you own the game.\nThis app keeps its saves in its own {device} sandbox.",
+        $"登录 Steam 以验证你拥有此游戏。\n本应用会将存档保存在此 {device} 的独立沙盒中。");
+
+    public static string WelcomeNoGameText(string device = "iPhone") => LauncherText.Pick(
+        $"Sign in to Steam to download the game you own.\nThis app holds none of it, and keeps its saves in its own {device} sandbox.",
+        $"登录 Steam 以下载你拥有的游戏。\n本应用不含游戏本体，存档保存在此 {device} 的独立沙盒中。");
+
+    public static string NoGameText(string device = "iPhone") => LauncherText.Pick(
+        $"The game is not on this {device} yet.",
+        $"此 {device} 上尚未安装游戏。");
+
+    public static string DownloadUnderWayText => LauncherText.Pick(
+        DownloadUnderWay,
+        "上次下载在完成前中断了。\n将从中断的位置继续下载。");
+
+    public static string ReadyText(string device = "iPhone") => LauncherText.Pick(
+        $"The game is on this {device}. Nothing is sent to Steam until you press Play.",
+        $"游戏已安装在此 {device} 上。在你点击“开始游戏”前不会向 Steam 发送任何数据。");
+
+    public static string ReadyOfflineText(string device = "iPhone") => LauncherText.Pick(
+        $"The game is on this {device}. Play needs no connection to Steam, so it works offline too.",
+        $"游戏已安装在此 {device} 上。开始游戏无需连接 Steam，离线也能游玩。");
 
     public const string GameVersionRow = "Game version";
     public const string CloudSavesRow = "Cloud saves";
@@ -60,6 +80,18 @@ public sealed record EntryScreen(EntryKind Kind, string Heading, string Status, 
     public const string ToolsRow = "Tools";
     public const string AboutRow = "About";
 
+    public static string DisplayRowLabel(string rowKey) => rowKey switch
+    {
+        GameVersionRow => LauncherText.Pick(GameVersionRow, "游戏版本"),
+        CloudSavesRow => LauncherText.Pick(CloudSavesRow, "云存档"),
+        AccountRow => LauncherText.Pick(AccountRow, "Steam 账号"),
+        ModsRow => LauncherText.Pick(ModsRow, "模组"),
+        SettingsRow => LauncherText.Pick(SettingsRow, "设置"),
+        ToolsRow => LauncherText.Pick(ToolsRow, "工具"),
+        AboutRow => LauncherText.Pick(AboutRow, "关于"),
+        _ => rowKey,
+    };
+
     /// <summary>The first screen for <paramref name="facts"/>.</summary>
     /// <param name="message">Said instead of the usual sentence, for example why the last attempt stopped.</param>
     /// <param name="failed">The message is why the last attempt failed.</param>
@@ -67,25 +99,37 @@ public sealed record EntryScreen(EntryKind Kind, string Heading, string Status, 
     {
         string device = facts.Device;
         if (!facts.SignedIn)
-            return new(EntryKind.SignIn, "Sign in to Steam", message ?? (facts.NoGameReason == null ? WelcomeText(device) : WelcomeNoGameText(device)), "", [], false, false);
+            return new(EntryKind.SignIn, LauncherText.Pick("Sign in to Steam", "登录 Steam"), message ?? (facts.NoGameReason == null ? WelcomeText(device) : WelcomeNoGameText(device)), "", [], false, false);
         if (facts.NoGameReason != null)
         {
-            string status = message ?? (facts.DownloadUnderWay ? DownloadUnderWay : facts.NoGameReason);
-            string action = facts.DownloadUnderWay ? "Continue the download" : "Download the game";
-            return new(EntryKind.GetGame, "Get the game", status, action, [], failed, facts.DownloadUnderWay);
+            string status = message ?? (facts.DownloadUnderWay ? DownloadUnderWayText : facts.NoGameReason);
+            string action = facts.DownloadUnderWay
+                ? LauncherText.Pick("Continue the download", "继续下载")
+                : LauncherText.Pick("Download the game", "下载游戏");
+            return new(EntryKind.GetGame, LauncherText.Pick("Get the game", "获取游戏"), status, action, [], failed, facts.DownloadUnderWay);
         }
+        string branchSuffix = string.IsNullOrEmpty(facts.InstalledBranch)
+            ? ""
+            : " " + GameInstallMessages.BranchDisplay(facts.InstalledBranch);
         HomeRow[] rows =
         [
-            new(GameVersionRow, facts.UpdateAvailable ? "Update available"
-                : facts.InstalledVersion is { } version ? "v" + version + (string.IsNullOrEmpty(facts.InstalledBranch) ? "" : " " + facts.InstalledBranch) : $"On this {device}"),
+            new(GameVersionRow, facts.UpdateAvailable ? LauncherText.Pick("Update available", "有可用更新")
+                : facts.InstalledVersion is { } version ? "v" + version + branchSuffix : LauncherText.Pick($"On this {device}", $"在此 {device} 上")),
             new(CloudSavesRow, ""),
-            new(AccountRow, facts.AccountName ?? "Signed in"),
-            new(ModsRow, facts.ModChangesPending ? (facts.ModChangesNeedReopen ? "Changes apply after reopening" : "Changes apply at Play") : facts.ModsEnabled ? "On" : "Off"),
+            new(AccountRow, facts.AccountName ?? LauncherText.Pick("Signed in", "已登录")),
+            new(ModsRow, facts.ModChangesPending
+                ? (facts.ModChangesNeedReopen
+                    ? LauncherText.Pick("Changes apply after reopening", "重新打开后生效")
+                    : LauncherText.Pick("Changes apply at Play", "点击开始游戏时生效"))
+                : facts.ModsEnabled ? LauncherText.Pick("On", "开启") : LauncherText.Pick("Off", "关闭")),
             new(SettingsRow, ""),
             new(ToolsRow, ToolsScreen.RowValue(facts.UnlockAllQueued)),
             new(AboutRow, facts.AppVersion ?? ""),
         ];
-        return new(EntryKind.Home, "Slay the Spire 2", message ?? (facts.OwnershipConfirmed ? ReadyOfflineText(device) : ReadyText(device)), "Play", rows, failed, true,
-            facts.CodeModsOn ? facts.SteamMultiplayer : null);
+        return new(EntryKind.Home, LauncherText.Pick("Slay the Spire 2", "杀戮尖塔 2"),
+            message ?? (facts.OwnershipConfirmed ? ReadyOfflineText(device) : ReadyText(device)),
+            LauncherText.Pick("Play", "开始游戏"), rows, failed, true,
+            facts.CodeModsOn ? facts.SteamMultiplayer : null,
+            facts.UpdateAvailable, facts.ModChangesPending, facts.OwnershipConfirmed);
     }
 }

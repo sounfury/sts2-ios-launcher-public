@@ -63,18 +63,21 @@ public sealed partial class LauncherView
 
         var headerRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         headerRow.AddThemeConstantOverride("separation", 14);
-        var onDevice = LauncherTheme.Text($"On this {device}", LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink);
+        var onDevice = LauncherTheme.Text(LauncherText.Pick($"On this {device}", $"在此 {device} 上"), LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink);
         onDevice.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         headerRow.AddChild(onDevice);
         if (!showModdedPicker)
         {
-            headerRow.AddChild(LauncherControls.Pill("Standard saves", LauncherTheme.SurfaceElevated, LauncherTheme.InkSecondary));
+            headerRow.AddChild(LauncherControls.Pill(LauncherText.Pick("Standard saves", "原版存档"), LauncherTheme.SurfaceElevated, LauncherTheme.InkSecondary));
         }
         localBox.AddChild(headerRow);
 
         if (showModdedPicker)
         {
-            var picker = LauncherControls.MakeSegmented("Standard saves", "Modded saves", selectedSet == SaveSetKind.Modded,
+            var picker = LauncherControls.MakeSegmented(
+                LauncherText.Pick("Standard saves", "原版存档"),
+                LauncherText.Pick("Modded saves", "模组存档"),
+                selectedSet == SaveSetKind.Modded,
                 isModded => CloudSaveSetChanged?.Invoke(isModded ? SaveSetKind.Modded : SaveSetKind.Standard),
                 out var stdBtn, out var modBtn);
             localBox.AddChild(picker);
@@ -86,8 +89,8 @@ public sealed partial class LauncherView
         {
             var empty = LauncherTheme.Text(
                 selectedSet == SaveSetKind.Modded
-                    ? $"No modded saves on this {device} yet."
-                    : $"No saves on this {device} yet. Use Get from Steam Cloud to download your PC progress.",
+                    ? LauncherText.Pick($"No modded saves on this {device} yet.", $"此 {device} 上尚无模组存档。")
+                    : LauncherText.Pick($"No saves on this {device} yet. Use Get from Steam Cloud to download your PC progress.", $"此 {device} 上尚无本地存档，可使用“从 Steam 云存档获取”下载电脑端进度。"),
                 LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
             empty.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             localBox.AddChild(empty);
@@ -96,12 +99,12 @@ public sealed partial class LauncherView
         {
             var stats = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             stats.AddThemeConstantOverride("separation", 20);
-            stats.AddChild(StatCell("Profiles", active.Profiles.ToString()));
-            stats.AddChild(StatCell("Finished runs", active.FinishedRuns.ToString()));
-            stats.AddChild(StatCell("Files", active.Files.ToString()));
+            stats.AddChild(StatCell(LauncherText.Pick("Profiles", "存档槽"), active.Profiles.ToString()));
+            stats.AddChild(StatCell(LauncherText.Pick("Finished runs", "已完成对局"), active.FinishedRuns.ToString()));
+            stats.AddChild(StatCell(LauncherText.Pick("Files", "文件数"), active.Files.ToString()));
             localBox.AddChild(stats);
 
-            var changed = LauncherTheme.Text("Last played: " + When(active.LastChanged), LauncherTheme.Figures, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
+            var changed = LauncherTheme.Text(LauncherText.Pick("Last played: ", "最近游玩：") + When(active.LastChanged), LauncherTheme.Figures, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
             localBox.AddChild(changed);
         }
         localCard.AddChild(localBox);
@@ -109,30 +112,36 @@ public sealed partial class LauncherView
 
         if (summary.ModdedIsNewer && selectedSet == SaveSetKind.Standard)
         {
-            _cloudSection.AddChild(LauncherControls.FooterNote(
-                $"Your latest play is in Modded saves ({When(summary.Modded.LastChanged)}). Standard saves were last changed {When(summary.Standard.LastChanged)}. Switch to Modded saves above if you want to upload modded progress."));
+            _cloudSection.AddChild(LauncherControls.FooterNote(LauncherText.Pick(
+                $"Your latest play is in Modded saves ({When(summary.Modded.LastChanged)}). Standard saves were last changed {When(summary.Standard.LastChanged)}. Switch to Modded saves above if you want to upload modded progress.",
+                $"你最近的进度在模组存档中（{When(summary.Modded.LastChanged)}），原版存档最后更新于 {When(summary.Standard.LastChanged)}。如需上传模组进度，请在上方切换到“模组存档”。")));
         }
         else if (selectedSet == SaveSetKind.Modded)
         {
-            _cloudSection.AddChild(LauncherControls.FooterNote(
-                "Send will compare and upload your Modded profile saves (mod config files are excluded). Get always updates both Standard and Modded profiles."));
+            _cloudSection.AddChild(LauncherControls.FooterNote(LauncherText.Pick(
+                "Send will compare and upload your Modded profile saves (mod config files are excluded). Get always updates both Standard and Modded profiles.",
+                "发送时会比对并上传你的模组存档（不含模组配置文件）。获取云存档时会同时更新原版和模组存档。")));
         }
 
-        string footer = "Nothing syncs on its own. Every Get or Send compares files first and backs up anything replaced."
-            + (CloudSaveSendFlow.DryRun ? "\n" + CloudSaveSendFlow.DryRunLine : "");
-        var syncGroup = LauncherControls.Section("Steam Cloud sync", out var syncRows, footer);
+        string footer = LauncherText.Pick(
+            "Nothing syncs on its own. Every Get or Send compares files first and backs up anything replaced.",
+            "不会在后台自动同步。每次获取或发送前都会先比对文件，并自动备份将被替换的存档。")
+            + (CloudSaveSendFlow.DryRun ? "\n" + CloudSaveSendFlow.DryRunLineText : "");
+        var syncGroup = LauncherControls.Section(LauncherText.Pick("Steam Cloud sync", "Steam 云存档同步"), out var syncRows, footer);
         var getRow = LauncherControls.MakeGroupedRow(
             "Get from Steam Cloud",
-            "Get from Steam Cloud",
-            "Download newer saves from PC or Steam Cloud",
+            LauncherText.Pick("Get from Steam Cloud", "从 Steam 云存档获取"),
+            LauncherText.Pick("Download newer saves from PC or Steam Cloud", "从电脑端或 Steam 云端下载最新存档"),
             null, null,
             LauncherIconKind.CloudDownload, LauncherTheme.Accent, LauncherTheme.OnAccent,
             disclosure: true, destructive: false,
             () => CloudGetRequested?.Invoke(), out var getBtn);
         var sendRow = LauncherControls.MakeGroupedRow(
             CloudSendLabel,
-            CloudSendLabel,
-            selectedSet == SaveSetKind.Modded ? "Upload Modded profile saves to Steam Cloud" : $"Upload saves on this {device} to Steam Cloud",
+            LauncherText.Pick(CloudSendLabel, "发送到 Steam 云存档"),
+            selectedSet == SaveSetKind.Modded
+                ? LauncherText.Pick("Upload Modded profile saves to Steam Cloud", "将模组存档上传至 Steam 云存档")
+                : LauncherText.Pick($"Upload saves on this {device} to Steam Cloud", $"将此 {device} 上的存档上传至 Steam 云存档"),
             null, null,
             LauncherIconKind.CloudUpload, LauncherTheme.Success, LauncherTheme.OnAccent,
             disclosure: true, destructive: false,
@@ -144,12 +153,12 @@ public sealed partial class LauncherView
         _dynamicButtons.Add(sendBtn);
         _cloudSection.AddChild(syncGroup);
 
-        var recoveryGroup = LauncherControls.Section("Recovery", out var recRows);
+        var recoveryGroup = LauncherControls.Section(LauncherText.Pick("Recovery", "备份与恢复"), out var recRows);
         var backupsRow = LauncherControls.MakeGroupedRow(
             BackupsButtonLabel,
-            "Save backups",
-            "Back up, export, import, and restore local saves",
-            backupCount == 0 ? "None" : $"{backupCount} saved",
+            LauncherText.Pick("Save backups", "存档备份"),
+            LauncherText.Pick("Back up, export, import, and restore local saves", "备份、导出、导入与恢复本地存档"),
+            backupCount == 0 ? LauncherText.Pick("None", "无") : LauncherText.Pick($"{backupCount} saved", $"已存 {backupCount} 份"),
             backupCount > 0 ? LauncherTheme.InkSecondary : LauncherTheme.InkTertiary,
             LauncherIconKind.Backup, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
             disclosure: true, destructive: false,
@@ -158,7 +167,7 @@ public sealed partial class LauncherView
         _dynamicButtons.Add(backupsBtn);
         _cloudSection.AddChild(recoveryGroup);
 
-        Show(null, "", form: false, navTitle: "Cloud saves", visible: [_cloudSection, _back]);
+        Show(null, "", form: false, navTitle: LauncherText.Pick("Cloud saves", "云存档"), visible: [_cloudSection, _back]);
         _lastDynamicRebuild = () => ShowCloudSaves(summary, modsEnabled, selectedSet, backupCount);
     }
 
@@ -169,26 +178,26 @@ public sealed partial class LauncherView
         _choiceFirst.Text = first;
         _choiceFirst.ThemeTypeVariation = LauncherTheme.PrimaryButton;
         _choiceSecond.Text = second;
-        Show(null, question, form: false, navTitle: "Confirm sync", visible: [_cloudTable, _choiceFirst, _choiceSecond, _back]);
+        Show(null, question, form: false, navTitle: LauncherText.Pick("Confirm sync", "确认同步"), visible: [_cloudTable, _choiceFirst, _choiceSecond, _back]);
         _lastDynamicRebuild = () => ShowCloudChoice(comparison, question, first, second);
     }
 
     private void FillCloudTable(CloudSaveComparison comparison)
     {
         ClearChildren(_cloudTableRows);
-        string deviceTitle = "This " + LauncherTheme.DeviceNoun();
+        string deviceTitle = LauncherText.Pick("This " + LauncherTheme.DeviceNoun(), "此 " + LauncherTheme.DeviceNoun());
 
-        _cloudTableRows.AddChild(ComparisonRow("", deviceTitle, "Steam Cloud", isHeader: true, LauncherTheme.Ink, LauncherTheme.Ink));
+        _cloudTableRows.AddChild(ComparisonRow("", deviceTitle, LauncherText.Pick("Steam Cloud", "Steam 云端"), isHeader: true, LauncherTheme.Ink, LauncherTheme.Ink));
         _cloudTableRows.AddChild(LauncherControls.InsetDivider(0));
 
         (string Label, string Here, string Cloud, Color HereColor, Color CloudColor)[] rows =
         [
-            ("Save files", comparison.LocalFiles.ToString(), comparison.CloudFiles.ToString(), LauncherTheme.Ink, LauncherTheme.Ink),
-            ("Last change", ShortWhen(comparison.LocalNewest), ShortWhen(comparison.CloudNewest), LauncherTheme.InkSecondary, LauncherTheme.InkSecondary),
-            ("Newer copy", comparison.NewerHere.ToString(), comparison.NewerInCloud.ToString(),
+            (LauncherText.Pick("Save files", "存档文件"), comparison.LocalFiles.ToString(), comparison.CloudFiles.ToString(), LauncherTheme.Ink, LauncherTheme.Ink),
+            (LauncherText.Pick("Last change", "最近修改"), ShortWhen(comparison.LocalNewest), ShortWhen(comparison.CloudNewest), LauncherTheme.InkSecondary, LauncherTheme.InkSecondary),
+            (LauncherText.Pick("Newer copy", "较新文件"), comparison.NewerHere.ToString(), comparison.NewerInCloud.ToString(),
                 comparison.NewerHere > 0 ? LauncherTheme.SuccessText : LauncherTheme.InkTertiary,
                 comparison.NewerInCloud > 0 ? LauncherTheme.Accent : LauncherTheme.InkTertiary),
-            ("Only on side", comparison.OnlyHere.ToString(), comparison.OnlyInCloud.ToString(),
+            (LauncherText.Pick("Only on side", "仅此端拥有"), comparison.OnlyHere.ToString(), comparison.OnlyInCloud.ToString(),
                 comparison.OnlyHere > 0 ? LauncherTheme.SuccessText : LauncherTheme.InkTertiary,
                 comparison.OnlyInCloud > 0 ? LauncherTheme.Accent : LauncherTheme.InkTertiary),
         ];
@@ -201,8 +210,10 @@ public sealed partial class LauncherView
         }
 
         _cloudSame.Text = comparison.InSync
-            ? "Both sides hold identical saves."
-            : $"Identical on both sides: {comparison.Same} {(comparison.Same == 1 ? "file" : "files")}.";
+            ? LauncherText.Pick("Both sides hold identical saves.", "两端存档完全一致。")
+            : LauncherText.Pick(
+                $"Identical on both sides: {comparison.Same} {(comparison.Same == 1 ? "file" : "files")}.",
+                $"两端一致的文件：{comparison.Same} 个。");
         if (!_refreshingTheme)
         {
             GD.Print($"Cloud saves compared: here {comparison.LocalFiles} files, newest {When(comparison.LocalNewest)}; Steam Cloud {comparison.CloudFiles} files, newest {When(comparison.CloudNewest)}; "

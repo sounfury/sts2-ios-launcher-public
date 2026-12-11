@@ -73,13 +73,13 @@ public partial class Launcher
     private async Task ClearShaderCacheAsync(CancellationToken attempt)
     {
         if (!await _view.AskAsync(ToolsScreen.ClearShaderCacheQuestionFor(LauncherTheme.DeviceNoun()),
-                ToolsScreen.ClearShaderCacheLabel, ToolsScreen.KeepLabel, canGoBack: true, heading: ToolsScreen.Heading, cancel: attempt))
+                ToolsScreen.ClearShaderCacheLabelText, ToolsScreen.KeepLabelText, canGoBack: true, heading: ToolsScreen.HeadingText, cancel: attempt))
         {
             await OpenToolsAsync();
             return;
         }
 
-        _view.ShowWorking(ToolsScreen.ClearShaderCacheWorking);
+        _view.ShowWorking(ToolsScreen.ClearShaderCacheWorkingText);
         string userRoot = ProjectSettings.GlobalizePath("user://");
         string? cachesRoot = DeviceStorage.CachesDirectory();
         string? bundleId = DeviceStorage.BundleId();
@@ -92,20 +92,22 @@ public partial class Launcher
         catch (Exception error) when (error is not OperationCanceledException)
         {
             GD.PushError("Shader cache clear failed: " + error);
-            ShowReopen("The shader cache could not be cleared. Close and reopen the app before trying again.");
+            ShowReopen(LauncherText.Pick(
+                "The shader cache could not be cleared. Close and reopen the app before trying again.",
+                "未能清除着色器缓存。请关闭并重新打开应用后再试。"));
         }
     }
 
     /// <summary>Asks first, then backs up the saves and queues Unlock all, ending on the Tools screen with how it went. Cancel changes nothing.</summary>
     private async Task QueueUnlockAllAsync(CancellationToken attempt)
     {
-        if (!await _view.AskAsync(ToolsScreen.QuestionFor(LauncherTheme.DeviceNoun()), ToolsScreen.ConfirmLabel, ToolsScreen.KeepLabel,
-                canGoBack: true, heading: ToolsScreen.Heading, cancel: attempt))
+        if (!await _view.AskAsync(ToolsScreen.QuestionFor(LauncherTheme.DeviceNoun()), ToolsScreen.ConfirmLabelText, ToolsScreen.KeepLabelText,
+                canGoBack: true, heading: ToolsScreen.HeadingText, cancel: attempt))
         {
             await OpenToolsAsync();
             return;
         }
-        _view.ShowWorking(ToolsScreen.Working);
+        _view.ShowWorking(ToolsScreen.WorkingText);
         try
         {
             string? backup = await Task.Run(() => SaveBackup.Copy(ProjectSettings.GlobalizePath("user://"), SaveBackup.BeforeUnlockAll, DateTime.UtcNow), attempt);
@@ -127,12 +129,12 @@ public partial class Launcher
         {
             UnlockAllRequest.Cancel(LauncherFolder);
             GD.Print("Unlock all cancelled.");
-            _view.SetNotice(ToolsScreen.Cancelled);
+            _view.SetNotice(ToolsScreen.CancelledNotice);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             GD.PushError("Unlock all could not be cancelled: " + error);
-            _view.SetNotice(ToolsScreen.NotCancelled);
+            _view.SetNotice(ToolsScreen.NotCancelledNotice);
         }
         OpenToolsAsync(preserveNotice: true).FireAndForget("Tools");
     }

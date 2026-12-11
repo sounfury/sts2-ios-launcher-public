@@ -1,3 +1,5 @@
+using STS2Mobile.Platform;
+
 namespace STS2Mobile.Launcher;
 
 /// <summary>Visual and haptic tone of a confirmation screen's primary button.</summary>
@@ -17,12 +19,17 @@ public static class LauncherChoiceStyle
     public static LauncherChoiceTone Classify(string firstLabel)
     {
         if (firstLabel.StartsWith("Delete", StringComparison.Ordinal) ||
-            firstLabel.StartsWith("Sign out", StringComparison.Ordinal))
+            firstLabel.StartsWith("Sign out", StringComparison.Ordinal) ||
+            firstLabel.StartsWith("删除", StringComparison.Ordinal) ||
+            firstLabel.StartsWith("退出", StringComparison.Ordinal))
             return LauncherChoiceTone.Destructive;
 
         if (firstLabel.StartsWith("Add code mod", StringComparison.Ordinal) ||
+            firstLabel.StartsWith("添加代码模组", StringComparison.Ordinal) ||
             firstLabel.Equals("Allow relay", StringComparison.Ordinal) ||
-            firstLabel.Equals(ToolsScreen.ConfirmLabel, StringComparison.Ordinal))
+            firstLabel.Equals("允许中继", StringComparison.Ordinal) ||
+            firstLabel.Equals(ToolsScreen.ConfirmLabel, StringComparison.Ordinal) ||
+            firstLabel.Equals(ToolsScreen.ConfirmLabelText, StringComparison.Ordinal))
             return LauncherChoiceTone.Caution;
 
         return LauncherChoiceTone.Primary;

@@ -149,5 +149,51 @@ public sealed class LauncherUiTests
         Assert.Contains("Haptics On", SettingsScreen.Summary(LauncherAppearanceMode.System, PhoneGraphicsSettings.Default));
         Assert.Contains("Full screen", SettingsScreen.Summary(LauncherAppearanceMode.Dark, startPortrait with { ScreenFit = ScreenFit.FullScreen }));
         Assert.Contains("Haptics Off", SettingsScreen.Summary(LauncherAppearanceMode.Dark, startPortrait with { HapticsEnabled = false }));
+        Assert.Equal(LauncherLanguageMode.System, SettingsScreen.LanguageForIndex(0));
+        Assert.Equal(LauncherLanguageMode.English, SettingsScreen.LanguageForIndex(1));
+        Assert.Equal(LauncherLanguageMode.ChineseSimplified, SettingsScreen.LanguageForIndex(2));
+        Assert.Equal(LauncherLanguageMode.System, SettingsScreen.LanguageForIndex(99));
+    }
+
+    [Fact]
+    public void ChineseLocaleLocalizesLauncherScreensAndPreservesRowKeysAndChoiceTones()
+    {
+        using var _ = LauncherText.Scope(LauncherLocale.ChineseSimplified);
+
+        Assert.Equal(LauncherChoiceTone.Destructive, LauncherChoiceStyle.Classify("删除模组"));
+        Assert.Equal(LauncherChoiceTone.Destructive, LauncherChoiceStyle.Classify("退出 Steam 登录"));
+        Assert.Equal(LauncherChoiceTone.Caution, LauncherChoiceStyle.Classify("添加代码模组"));
+        Assert.Equal(LauncherChoiceTone.Caution, LauncherChoiceStyle.Classify("允许中继"));
+        Assert.Equal(LauncherChoiceTone.Caution, LauncherChoiceStyle.Classify(ToolsScreen.ConfirmLabelText));
+        Assert.Equal(LauncherChoiceTone.Primary, LauncherChoiceStyle.Classify("开始下载"));
+
+        var facts = new LauncherFacts(SignedIn: true, AccountName: "player", NoGameReason: null, DownloadUnderWay: false,
+            InstalledVersion: "0.115.0", InstalledBranch: "Beta", ModsEnabled: true, OwnershipConfirmed: true);
+        var home = EntryScreen.For(facts);
+        Assert.Equal("杀戮尖塔 2", home.Heading);
+        Assert.Equal("开始游戏", home.PrimaryAction);
+        Assert.True(home.OfflineReady);
+        Assert.Equal(EntryScreen.GameVersionRow, home.Rows[0].Label);
+        Assert.Equal("游戏版本", EntryScreen.DisplayRowLabel(home.Rows[0].Label));
+        Assert.Equal("v0.115.0 测试版", home.Rows[0].Value);
+        Assert.Equal("开启", home.Rows.Single(row => row.Label == EntryScreen.ModsRow).Value);
+
+        Assert.Equal("点击开始游戏时生效", EntryScreen.For(facts with { ModChangesPending = true }).Rows.Single(row => row.Label == EntryScreen.ModsRow).Value);
+        Assert.Equal("重新打开后生效", EntryScreen.For(facts with { ModChangesPending = true, ModChangesNeedReopen = true }).Rows.Single(row => row.Label == EntryScreen.ModsRow).Value);
+
+        Assert.Equal("设置", SettingsScreen.HeadingText);
+        Assert.Equal("语言", SettingsScreen.LanguageSectionText);
+        Assert.Equal(["跟随系统", "English", "简体中文"], SettingsScreen.LanguageOptionLabels);
+        Assert.Contains("设置 > 图像", SettingsScreen.DisplayFooterText);
+        Assert.Contains("安全区域", SettingsScreen.ScreenFitHelp(PhoneGraphicsSettings.Default));
+
+        var installed = new InstalledBuild(GameInstaller.BetaBranch, GameProfile.Current.Steam!.Manifest, 27301894, "0.115.0", Tested: true);
+        var build = new BranchBuild(GameInstaller.BetaBranch, 27301894, GameProfile.Current.Steam!.Manifest);
+        var version = VersionScreen.For(new VersionFacts(installed, new BuildsOnSteam(build, build)));
+        Assert.Equal("游戏版本", version.Heading);
+        Assert.Contains("已是 Steam 测试版的最新版本", version.Status);
+        Assert.Equal("关于", AboutScreen.HeadingText);
+        Assert.Contains("非官方玩家自制项目", AboutScreen.Status(("1.5.0", "1")));
+        Assert.Equal("登录", SetupSteps.For(SetupStep.SignIn)[0].Label);
     }
 }

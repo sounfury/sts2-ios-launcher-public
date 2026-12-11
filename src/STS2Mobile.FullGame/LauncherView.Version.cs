@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using STS2Mobile.Launcher;
+using STS2Mobile.Platform;
 
 namespace STS2Mobile.FullGame;
 
@@ -79,9 +80,11 @@ public sealed partial class LauncherView
         string statusText = screen.Status;
         if (screen.UpdateAvailable)
         {
-            statusBox.AddChild(LauncherControls.Pill("Update available", LauncherTheme.Accent, LauncherTheme.OnAccent));
+            statusBox.AddChild(LauncherControls.Pill(LauncherText.Pick("Update available", "有可用更新"), LauncherTheme.Accent, LauncherTheme.OnAccent));
             if (statusText.StartsWith("Update available: ", StringComparison.Ordinal))
                 statusText = statusText["Update available: ".Length..];
+            else if (statusText.StartsWith("有可用更新：", StringComparison.Ordinal))
+                statusText = statusText["有可用更新：".Length..];
         }
         var msg = LauncherTheme.Text(statusText, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.Ink);
         msg.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -90,11 +93,11 @@ public sealed partial class LauncherView
         statusCard.AddChild(statusBox);
         _versionFacts.AddChild(statusCard);
 
-        var installed = screen.Facts.Where(f => !f.Label.StartsWith("Steam's", StringComparison.Ordinal)).ToList();
-        var onSteam = screen.Facts.Where(f => f.Label.StartsWith("Steam's", StringComparison.Ordinal)).ToList();
+        var installed = screen.Facts.Where(f => !f.Label.StartsWith("Steam's", StringComparison.Ordinal) && !f.Label.StartsWith("Steam 当前", StringComparison.Ordinal)).ToList();
+        var onSteam = screen.Facts.Where(f => f.Label.StartsWith("Steam's", StringComparison.Ordinal) || f.Label.StartsWith("Steam 当前", StringComparison.Ordinal)).ToList();
 
-        if (installed.Count > 0) AddFactGroup($"Installed on this {LauncherTheme.DeviceNoun()}", installed);
-        if (onSteam.Count > 0) AddFactGroup("Available on Steam", onSteam);
+        if (installed.Count > 0) AddFactGroup(LauncherText.Pick($"Installed on this {LauncherTheme.DeviceNoun()}", $"当前 {LauncherTheme.DeviceNoun()} 已安装"), installed);
+        if (onSteam.Count > 0) AddFactGroup(LauncherText.Pick("Available on Steam", "Steam 上可用版本"), onSteam);
     }
 
     private void AddFactGroup(string title, List<VersionFact> facts)
@@ -118,10 +121,10 @@ public sealed partial class LauncherView
             lbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             top.AddChild(lbl);
             string displayValue = fact.Value;
-            if (displayValue.Contains("tested", StringComparison.OrdinalIgnoreCase))
+            if (displayValue.Contains("tested", StringComparison.OrdinalIgnoreCase) || displayValue.Contains("已测试", StringComparison.Ordinal) || displayValue.Contains("未测试", StringComparison.Ordinal))
             {
-                bool untested = displayValue.Contains("untested", StringComparison.OrdinalIgnoreCase);
-                top.AddChild(LauncherControls.Pill(untested ? "Untested" : "Tested",
+                bool untested = displayValue.Contains("untested", StringComparison.OrdinalIgnoreCase) || displayValue.Contains("未测试", StringComparison.Ordinal);
+                top.AddChild(LauncherControls.Pill(untested ? LauncherText.Pick("Untested", "未测试") : LauncherText.Pick("Tested", "已测试"),
                     untested ? LauncherTheme.SurfaceElevated : LauncherTheme.SuccessFill,
                     untested ? LauncherTheme.InkSecondary : LauncherTheme.SuccessText));
                 displayValue = StripTestedTag(displayValue);
@@ -138,15 +141,17 @@ public sealed partial class LauncherView
 
     private static string DisplayFactLabel(string label) => label switch
     {
-        "Its Steam build" => "Steam build",
-        "Steam's Stable now" => "Stable",
-        "Steam's Beta now" => "Beta",
-        _ when label.StartsWith("On this ", StringComparison.Ordinal) => "Version",
+        "Its Steam build" or "Steam 构建号" => LauncherText.Pick("Steam build", "Steam 构建号"),
+        "Steam's Stable now" or "Steam 当前正式版" => LauncherText.Pick("Stable", "正式版"),
+        "Steam's Beta now" or "Steam 当前测试版" => LauncherText.Pick("Beta", "测试版"),
+        _ when label.StartsWith("On this ", StringComparison.Ordinal) || label.StartsWith("当前 ", StringComparison.Ordinal) => LauncherText.Pick("Version", "版本"),
         _ => label,
     };
 
     private static string StripTestedTag(string value) => value
         .Replace(", untested", "", StringComparison.OrdinalIgnoreCase)
         .Replace(", tested", "", StringComparison.OrdinalIgnoreCase)
+        .Replace("，未测试", "", StringComparison.Ordinal)
+        .Replace("，已测试", "", StringComparison.Ordinal)
         .Trim();
 }

@@ -370,7 +370,7 @@ public static class LauncherControls
         box.AddThemeConstantOverride("separation", 8);
         chevron = LauncherIcons.Make(LauncherIconKind.BackChevron, 42, () => LauncherTheme.Accent, stroke: 4.8f);
         box.AddChild(chevron);
-        label = LauncherTheme.Text("Back", LauncherTheme.BodyStrong, LauncherTheme.NavTitleSize, LauncherTheme.Accent);
+        label = LauncherTheme.Text(LauncherText.Pick("Back", "返回"), LauncherTheme.BodyStrong, LauncherTheme.NavTitleSize, LauncherTheme.Accent);
         label.VerticalAlignment = VerticalAlignment.Center;
         box.AddChild(label);
         button.AddChild(box);
@@ -564,8 +564,14 @@ public static class LauncherControls
                 Root.AddChild(toggleControl);
             }
 
-            _pasteButton = MakeAccessoryTextButton("Paste", PasteFromClipboard);
+            _pasteButton = MakeAccessoryTextButton(LauncherText.Pick("Paste", "粘贴"), PasteFromClipboard);
             Root.AddChild(_pasteButton);
+        }
+
+        public void ApplyLanguage(string placeholder)
+        {
+            Input.PlaceholderText = placeholder;
+            _pasteButton.Text = LauncherText.Pick("Paste", "粘贴");
         }
 
         public void ApplyTheme()

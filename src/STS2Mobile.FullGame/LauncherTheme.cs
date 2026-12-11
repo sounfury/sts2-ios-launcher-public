@@ -98,10 +98,14 @@ public static class LauncherTheme
         CautionText: new("ffffff"));
 
     private static readonly LauncherAppearanceState Appearance = new();
+    private static readonly LauncherLanguageState Language = new();
 
     public static bool IsDark => Appearance.IsDark;
     public static LauncherAppearanceMode ActiveMode => Appearance.ActiveMode;
     public static LauncherAppearanceMode SavedMode => Appearance.SavedMode;
+    public static LauncherLanguageMode ActiveLanguageMode => Language.ActiveMode;
+    public static LauncherLanguageMode SavedLanguageMode => Language.SavedMode;
+    public static LauncherLocale CurrentLocale => Language.Locale;
     public static Palette Current => IsDark ? DarkPalette : LightPalette;
 
     /// <summary>Primary screen background: iOS grouped canvas.</summary>
@@ -202,6 +206,33 @@ public static class LauncherTheme
     /// </summary>
     public static bool PollSystemAppearance() =>
         Appearance.PollSystem(DeviceAppearance.IsSystemDark);
+
+    /// <summary>
+    /// Reloads the persisted language preference from disk and resolves the active locale against
+    /// <c>STS2_LANGUAGE</c> and the OS locale. Returns true if the active locale changed (or on first call).
+    /// </summary>
+    public static bool SyncLanguage(string launcherFolder)
+    {
+        bool changed = Language.SyncFromDisk(launcherFolder, OS.GetEnvironment(LauncherLanguage.EnvOverride), OS.GetLocale);
+        LauncherText.Current = Language.Locale;
+        return changed;
+    }
+
+    /// <summary>Applies a newly saved language preference in memory without re-reading disk.</summary>
+    public static bool ApplySavedLanguage(LauncherLanguageMode saved)
+    {
+        bool changed = Language.ApplySaved(saved, OS.GetEnvironment(LauncherLanguage.EnvOverride), OS.GetLocale);
+        LauncherText.Current = Language.Locale;
+        return changed;
+    }
+
+    /// <summary>Polls the OS locale without touching disk; no-ops unless following System.</summary>
+    public static bool PollSystemLanguage()
+    {
+        bool changed = Language.PollSystem(OS.GetLocale);
+        if (changed) LauncherText.Current = Language.Locale;
+        return changed;
+    }
 
     /// <summary>Device noun for UI prose: "iPad" on iPad form factors, "iPhone" otherwise.</summary>
     public static string DeviceNoun()
@@ -336,9 +367,26 @@ public static class LauncherTheme
 
     private static Font Weight(Font font, int weight)
     {
-        if (font is not FontFile) return font;
+        var fallback = new SystemFont
+        {
+            FontNames = ["PingFang SC", "Hiragino Sans GB", "Heiti SC", "STHeiti", "Noto Sans CJK SC", "Arial Unicode MS", "Sans-Serif"],
+            FontWeight = weight,
+        };
+        if (font is not FontFile)
+        {
+            return new FontVariation
+            {
+                BaseFont = font,
+                Fallbacks = [fallback],
+            };
+        }
         long tag = TextServerManager.GetPrimaryInterface().NameToTag("wght");
-        return new FontVariation { BaseFont = font, VariationOpentype = new Godot.Collections.Dictionary { { tag, weight } } };
+        return new FontVariation
+        {
+            BaseFont = font,
+            VariationOpentype = new Godot.Collections.Dictionary { { tag, weight } },
+            Fallbacks = [fallback],
+        };
     }
 
     private static void StyleButton(Theme theme, string type, Color fill, Color border, Color text, int size, Color pressedFill, int borderWidth = 0)

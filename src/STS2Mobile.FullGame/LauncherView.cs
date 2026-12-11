@@ -20,6 +20,7 @@ public sealed partial class LauncherView
     private const float ContentWidth = 1040;
     private const string AppName = "STS2 Mobile";
     private const string CloseLabel = "Close the app";
+    private static string CloseLabelText => LauncherText.Pick(CloseLabel, "关闭应用");
 
     private readonly Control _root;
     private readonly ColorRect _backdrop;
@@ -142,7 +143,7 @@ public sealed partial class LauncherView
         navBar.AddChild(_navTitle);
 
         var rightSlot = new HBoxContainer { CustomMinimumSize = new Vector2(220, LauncherTheme.MinTouchTarget), Alignment = BoxContainer.AlignmentMode.End };
-        _navRight = LauncherTheme.MakeButton("About", LauncherTheme.AccentQuietButton, () =>
+        _navRight = LauncherTheme.MakeButton(AboutScreen.HeadingText, LauncherTheme.AccentQuietButton, () =>
         {
             DeviceHaptics.LightTap();
             AboutRequested?.Invoke();
@@ -229,9 +230,9 @@ public sealed partial class LauncherView
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _status.AddThemeConstantOverride("line_spacing", 10);
 
-        _accountField = new LauncherControls.LauncherField("Steam account name", LineEdit.VirtualKeyboardTypeEnum.Default, secret: false, trimOnPaste: true);
-        _passwordField = new LauncherControls.LauncherField("Password", LineEdit.VirtualKeyboardTypeEnum.Password, secret: true, trimOnPaste: false);
-        _guardCodeField = new LauncherControls.LauncherField("Steam Guard code", LineEdit.VirtualKeyboardTypeEnum.Default, secret: false, trimOnPaste: true);
+        _accountField = new LauncherControls.LauncherField(LauncherText.Pick("Steam account name", "Steam 账号名"), LineEdit.VirtualKeyboardTypeEnum.Default, secret: false, trimOnPaste: true);
+        _passwordField = new LauncherControls.LauncherField(LauncherText.Pick("Password", "密码"), LineEdit.VirtualKeyboardTypeEnum.Password, secret: true, trimOnPaste: false);
+        _guardCodeField = new LauncherControls.LauncherField(LauncherText.Pick("Steam Guard code", "Steam 令牌验证码"), LineEdit.VirtualKeyboardTypeEnum.Default, secret: false, trimOnPaste: true);
         _account = _accountField.Input;
         _password = _passwordField.Input;
         _guardCode = _guardCodeField.Input;
@@ -293,10 +294,10 @@ public sealed partial class LauncherView
         _dockWrap.AddChild(dockPad);
         shell.AddChild(_dockWrap);
 
-        _play = MakePrimaryAction("Play", () => PlayRequested?.Invoke());
+        _play = MakePrimaryAction(LauncherText.Pick("Play", "开始游戏"), () => PlayRequested?.Invoke());
         _download = MakePrimaryAction("", () => DownloadRequested?.Invoke(true));
-        _useAccount = MakePrimaryAction("Sign in with a Steam account", () => ShowCredentials());
-        _useQr = MakeSecondaryAction("Scan a QR code with Steam on another device", () => QrSignInRequested?.Invoke());
+        _useAccount = MakePrimaryAction(LauncherText.Pick("Sign in with a Steam account", "使用 Steam 账号密码登录"), () => ShowCredentials());
+        _useQr = MakeSecondaryAction(LauncherText.Pick("Scan a QR code with Steam on another device", "用另一台设备的 Steam 扫码登录"), () => QrSignInRequested?.Invoke());
         _choiceFirst = LauncherTheme.MakeButton("", LauncherTheme.PrimaryButton, () =>
         {
             if (_choiceFirstTone == LauncherChoiceTone.Primary) DeviceHaptics.PrimaryTap();
@@ -304,9 +305,9 @@ public sealed partial class LauncherView
             ChoiceMade?.Invoke(true);
         });
         _choiceSecond = MakeSecondaryAction("", () => ChoiceMade?.Invoke(false));
-        _chooseVersion = MakeSecondaryAction("Choose a version", () => DownloadRequested?.Invoke(false));
-        _signInAgain = MakeSecondaryAction("Sign in again", () => SignInAgainRequested?.Invoke());
-        _deleteGame = MakeDangerAction("Delete the game", () => DeleteRequested?.Invoke());
+        _chooseVersion = MakeSecondaryAction(LauncherText.Pick("Choose a version", "选择版本"), () => DownloadRequested?.Invoke(false));
+        _signInAgain = MakeSecondaryAction(LauncherText.Pick("Sign in again", "重新登录"), () => SignInAgainRequested?.Invoke());
+        _deleteGame = MakeDangerAction(VersionScreen.DeleteLabelText, () => DeleteRequested?.Invoke());
 
         foreach (Button button in new[] { _play, _download, _useAccount, _useQr, _choiceFirst, _choiceSecond, _chooseVersion, _signInAgain, _deleteGame })
         {
@@ -353,7 +354,7 @@ public sealed partial class LauncherView
                 break;
             default:
                 BuildHomeHero(screen);
-                BuildHomeSections(screen.Rows, screen.SteamMultiplayer);
+                BuildHomeSections(screen);
                 visible.Add(_homeHero);
                 visible.Add(_rows);
                 visible.Add(_play);
@@ -411,11 +412,42 @@ public sealed partial class LauncherView
         }
     }
 
+    public void RefreshLanguage(bool rebuildCurrentScreen = true)
+    {
+        _backLabel.Text = LauncherText.Pick("Back", "返回");
+        _navRight.Text = AboutScreen.HeadingText;
+        _accountField.ApplyLanguage(LauncherText.Pick("Steam account name", "Steam 账号名"));
+        _passwordField.ApplyLanguage(LauncherText.Pick("Password", "密码"));
+        _guardCodeField.ApplyLanguage(LauncherText.Pick("Steam Guard code", "Steam 令牌验证码"));
+        _play.Text = LauncherText.Pick("Play", "开始游戏");
+        _useAccount.Text = LauncherText.Pick("Sign in with a Steam account", "使用 Steam 账号密码登录");
+        _useQr.Text = LauncherText.Pick("Scan a QR code with Steam on another device", "用另一台设备的 Steam 扫码登录");
+        _chooseVersion.Text = LauncherText.Pick("Choose a version", "选择版本");
+        _signInAgain.Text = LauncherText.Pick("Sign in again", "重新登录");
+        _deleteGame.Text = VersionScreen.DeleteLabelText;
+        RefreshLocalizedSubControls();
+        if (!rebuildCurrentScreen || _lastDynamicRebuild is not { } rebuild) return;
+        _refreshingTheme = true;
+        _themeRefreshScroll = ScrollPosition;
+        try
+        {
+            rebuild();
+        }
+        finally
+        {
+            _refreshingTheme = false;
+            _themeRefreshScroll = null;
+        }
+    }
+
+    partial void RefreshLocalizedSubControls();
+
     public void ShowStart(string status, bool canGoBack = false)
     {
         _dynamicButtons.Clear();
-        if (canGoBack) Show("Sign in to Steam", status, form: false, navTitle: "Sign in", visible: [_useAccount, _useQr, _back]);
-        else Show("Sign in to Steam", status, form: false, navTitle: AppName, visible: [_useAccount, _useQr, _navRight]);
+        string heading = LauncherText.Pick("Sign in to Steam", "登录 Steam");
+        if (canGoBack) Show(heading, status, form: false, navTitle: LauncherText.Pick("Sign in", "登录"), visible: [_useAccount, _useQr, _back]);
+        else Show(heading, status, form: false, navTitle: AppName, visible: [_useAccount, _useQr, _navRight]);
     }
 
     public void ShowAccount(string account, bool lockToken, bool tokenLocked)
@@ -432,18 +464,20 @@ public sealed partial class LauncherView
         var idText = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         idText.AddThemeConstantOverride("separation", 6);
         idText.AddChild(LauncherTheme.Text(account, LauncherTheme.BodyStrong, LauncherTheme.CardTitleSize, LauncherTheme.Ink));
-        var note = LauncherTheme.Text($"Kept encrypted under a key in this {device}'s Keychain. Password is not saved.", LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
+        var note = LauncherTheme.Text(
+            LauncherText.Pick($"Kept encrypted under a key in this {device}'s Keychain. Password is not saved.", $"凭证加密保存，密钥存于此 {device} 的钥匙串中，不保存密码。"),
+            LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
         note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         idText.AddChild(note);
         idRow.AddChild(idText);
         accountCard.AddChild(idRow);
         _accountSection.AddChild(accountCard);
 
-        string? lockSub = lockToken && !tokenLocked ? $"No passcode set on this {device}" : null;
-        var security = LauncherControls.Section("Security", out var secRows, SteamAccount.Describe(lockToken, tokenLocked, device));
+        string? lockSub = lockToken && !tokenLocked ? LauncherText.Pick($"No passcode set on this {device}", $"此 {device} 未设置锁屏密码") : null;
+        var security = LauncherControls.Section(LauncherText.Pick("Security", "安全"), out var secRows, SteamAccount.Describe(lockToken, tokenLocked, device));
         var lockRow = LauncherControls.MakeToggleRow(
             SteamAccount.LockButton(lockToken),
-            "Face ID or passcode lock",
+            LauncherText.Pick("Face ID or passcode lock", "面容 ID 或密码锁"),
             lockSub,
             lockToken && tokenLocked,
             LauncherIconKind.Lock,
@@ -455,15 +489,17 @@ public sealed partial class LauncherView
         _dynamicButtons.Add(lockBtn);
         _accountSection.AddChild(security);
 
-        var actionsGroup = LauncherControls.Section("Account", out var actRows,
-            "Signing in with another account keeps the game and each account's saves separate.");
+        var actionsGroup = LauncherControls.Section(LauncherText.Pick("Account", "账号"), out var actRows,
+            LauncherText.Pick("Signing in with another account keeps the game and each account's saves separate.", "切换其他账号登录时，游戏本体会保留，各账号的存档彼此独立。"));
         var switchRow = LauncherControls.MakeGroupedRow(
-            "Sign in again", "Switch Steam account", "Sign in with a different account or refresh credentials", null, null,
+            "Sign in again", LauncherText.Pick("Switch Steam account", "切换 Steam 账号"),
+            LauncherText.Pick("Sign in with a different account or refresh credentials", "换用其他账号登录或刷新登录凭证"), null, null,
             LauncherIconKind.Refresh, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, disclosure: true, destructive: false,
             () => SignInAgainRequested?.Invoke(),
             out var switchBtn);
         var signOutRow = LauncherControls.MakeGroupedRow(
-            SignOut.ButtonLabel, "Sign out", $"Revoke this {device}'s Steam token and forget sign-in", null, null,
+            SignOut.ButtonLabel, SignOut.ButtonLabelText,
+            LauncherText.Pick($"Revoke this {device}'s Steam token and forget sign-in", $"注销此 {device} 的 Steam 令牌并清除本地登录"), null, null,
             LauncherIconKind.SignOut, LauncherTheme.Destructive, LauncherTheme.OnAccent, disclosure: false, destructive: true,
             () => SignOutRequested?.Invoke(),
             out var signOutBtn);
@@ -474,7 +510,7 @@ public sealed partial class LauncherView
         _dynamicButtons.Add(signOutBtn);
         _accountSection.AddChild(actionsGroup);
 
-        Show(null, "", form: false, navTitle: SignOut.Heading, visible: [_accountSection, _back]);
+        Show(null, "", form: false, navTitle: SignOut.HeadingText, visible: [_accountSection, _back]);
         _lastDynamicRebuild = () => ShowAccount(account, lockToken, tokenLocked);
     }
 
@@ -507,25 +543,26 @@ public sealed partial class LauncherView
 
     public void ShowReopen(string status)
     {
-        const string heading = "Open the app again";
+        string heading = LauncherText.Pick("Open the app again", "请重新打开应用");
         _dynamicButtons.Clear();
         SetNotice(null);
         Show(heading, status, form: false, navTitle: heading);
-        SetupOverlay.Show(StepLine(), heading, status, -1, CloseLabel);
-        if (_autoTap.Count == 0 || _autoTap.Peek() != CloseLabel) return;
+        SetupOverlay.Show(StepLine(), heading, status, -1, CloseLabelText);
+        if (_autoTap.Count == 0 || (_autoTap.Peek() != CloseLabel && _autoTap.Peek() != CloseLabelText)) return;
         GD.Print("Auto tap: ", _autoTap.Dequeue());
         SetupOverlay.Press();
     }
 
-    public void ShowCredentials(string status = "Your password is sent only to Steam, encrypted. It is not stored.")
+    public void ShowCredentials(string? status = null)
     {
+        status ??= LauncherText.Pick("Your password is sent only to Steam, encrypted. It is not stored.", "你的密码仅会加密发送给 Steam，不会被本地保存。");
         _dynamicButtons.Clear();
-        _formSubmit.Text = "Sign in";
+        _formSubmit.Text = LauncherText.Pick("Sign in", "登录");
         ClearFormError();
         _passwordField.ResetSecret();
         _passwordField.SetText("");
         _accountField.SyncAccessories();
-        Show("Sign in to Steam", status, form: true, navTitle: "Sign in", visible: [_formCard, _accountField.Root, _passwordField.Root, _formSubmit, _back]);
+        Show(LauncherText.Pick("Sign in to Steam", "登录 Steam"), status, form: true, navTitle: LauncherText.Pick("Sign in", "登录"), visible: [_formCard, _accountField.Root, _passwordField.Root, _formSubmit, _back]);
         SyncFormSubmit();
         (_account.Text.Length == 0 ? _account : _password).GrabFocus();
     }
@@ -535,10 +572,10 @@ public sealed partial class LauncherView
     public void ShowGuardCode(string status)
     {
         _dynamicButtons.Clear();
-        _formSubmit.Text = "Continue";
+        _formSubmit.Text = LauncherText.Pick("Continue", "继续");
         ClearFormError();
         _guardCodeField.SetText("");
-        Show("Steam Guard", status, form: true, navTitle: "Steam Guard", visible: [_formCard, _guardCodeField.Root, _formSubmit, _back]);
+        Show(LauncherText.Pick("Steam Guard", "Steam 令牌"), status, form: true, navTitle: LauncherText.Pick("Steam Guard", "Steam 令牌"), visible: [_formCard, _guardCodeField.Root, _formSubmit, _back]);
         SyncFormSubmit();
         _guardCode.GrabFocus();
     }
@@ -547,7 +584,7 @@ public sealed partial class LauncherView
     {
         _dynamicButtons.Clear();
         _qr.Texture = ImageTexture.CreateFromImage(code);
-        Show("Scan with Steam", status, form: false, navTitle: "QR sign-in", visible: [_qrFrame, _back]);
+        Show(LauncherText.Pick("Scan with Steam", "用 Steam 扫码"), status, form: false, navTitle: LauncherText.Pick("QR sign-in", "扫码登录"), visible: [_qrFrame, _back]);
     }
 
     /// <summary>Shows a question and waits for the player's answer: true for the first button, false for the second.</summary>
@@ -743,12 +780,11 @@ public sealed partial class LauncherView
         pills.AddThemeConstantOverride("v_separation", 12);
 
         string versionValue = screen.Rows.FirstOrDefault(r => r.Label == EntryScreen.GameVersionRow)?.Value ?? "";
-        if (versionValue == "Update available")
+        if (screen.UpdateAvailable)
             pills.AddChild(LauncherControls.Pill(versionValue, LauncherTheme.AccentFill, LauncherTheme.Accent));
 
-        string modsValue = screen.Rows.FirstOrDefault(r => r.Label == EntryScreen.ModsRow)?.Value ?? "";
-        if (modsValue.StartsWith("Changes", StringComparison.Ordinal))
-            pills.AddChild(LauncherControls.Pill("Mods pending", LauncherTheme.AccentFill, LauncherTheme.Accent));
+        if (screen.ModChangesPending)
+            pills.AddChild(LauncherControls.Pill(LauncherText.Pick("Mods pending", "模组变更待生效"), LauncherTheme.AccentFill, LauncherTheme.Accent));
 
         string toolsValue = screen.Rows.FirstOrDefault(r => r.Label == EntryScreen.ToolsRow)?.Value ?? "";
         if (!string.IsNullOrEmpty(toolsValue))
@@ -761,9 +797,10 @@ public sealed partial class LauncherView
         var dot = new Control { CustomMinimumSize = new Vector2(18, 18), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
         dot.Draw += () => dot.DrawCircle(new(9, 9), 7, LauncherTheme.Success);
         readyRow.AddChild(dot);
-        string readyText = screen.Status.Contains("offline", StringComparison.OrdinalIgnoreCase)
-            ? $"Installed on this {LauncherTheme.DeviceNoun()} - Ready to play offline"
-            : $"Installed on this {LauncherTheme.DeviceNoun()} - Ready to play";
+        string device = LauncherTheme.DeviceNoun();
+        string readyText = screen.OfflineReady
+            ? LauncherText.Pick($"Installed on this {device} - Ready to play offline", $"已安装在此 {device} 上 · 可离线游玩")
+            : LauncherText.Pick($"Installed on this {device} - Ready to play", $"已安装在此 {device} 上 · 已就绪");
         var ready = LauncherTheme.Text(readyText, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
         ready.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         ready.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -773,20 +810,20 @@ public sealed partial class LauncherView
         _homeHero.AddChild(box);
     }
 
-    private void BuildHomeSections(IReadOnlyList<HomeRow> rows, bool? steamMultiplayer)
+    private void BuildHomeSections(EntryScreen screen)
     {
         ClearChildren(_rows);
-        if (steamMultiplayer is bool multiplayer) AddSteamMultiplayerChoice(multiplayer);
-        var byLabel = rows.ToDictionary(row => row.Label, StringComparer.Ordinal);
+        if (screen.SteamMultiplayer is bool multiplayer) AddSteamMultiplayerChoice(multiplayer);
+        var byLabel = screen.Rows.ToDictionary(row => row.Label, StringComparer.Ordinal);
 
         string[] gameGroup = [EntryScreen.GameVersionRow, EntryScreen.CloudSavesRow, EntryScreen.ModsRow];
         string[] appGroup = [EntryScreen.SettingsRow, EntryScreen.AccountRow, EntryScreen.ToolsRow, EntryScreen.AboutRow];
 
-        AddHomeGroup("Game & saves", gameGroup, byLabel);
-        AddHomeGroup("Account & app", appGroup, byLabel);
+        AddHomeGroup(LauncherText.Pick("Game & saves", "游戏与存档"), gameGroup, byLabel, screen);
+        AddHomeGroup(LauncherText.Pick("Account & app", "账号与应用"), appGroup, byLabel, screen);
     }
 
-    private void AddHomeGroup(string title, string[] labels, Dictionary<string, HomeRow> byLabel)
+    private void AddHomeGroup(string title, string[] labels, Dictionary<string, HomeRow> byLabel, EntryScreen screen)
     {
         var items = labels.Where(byLabel.ContainsKey).Select(label => byLabel[label]).ToList();
         if (items.Count == 0) return;
@@ -795,10 +832,10 @@ public sealed partial class LauncherView
         {
             var row = items[i];
             if (i > 0) container.AddChild(LauncherControls.InsetDivider(134));
-            var (icon, well, glyph, valColor) = HomeRowStyle(row);
+            var (icon, well, glyph, valColor) = HomeRowStyle(row, screen);
             string label = row.Label;
             var rowControl = LauncherControls.MakeGroupedRow(
-                label, label, null, row.Value, valColor, icon, well, glyph, disclosure: true, destructive: false,
+                label, EntryScreen.DisplayRowLabel(label), null, row.Value, valColor, icon, well, glyph, disclosure: true, destructive: false,
                 () => OpenRow(label), out var button);
             container.AddChild(rowControl);
             _dynamicButtons.Add(button);
@@ -808,30 +845,34 @@ public sealed partial class LauncherView
 
     private void AddSteamMultiplayerChoice(bool on)
     {
-        var section = LauncherControls.Section(ModSignIn.Heading, out var container);
-        container.AddChild(LauncherControls.MakeToggleRow(ModSignIn.MultiplayerButton, ModSignIn.MultiplayerButton,
-            on ? ModSignIn.MultiplayerOn : ModSignIn.MultiplayerOff, on, LauncherIconKind.Lock,
+        var section = LauncherControls.Section(ModSignIn.HeadingText, out var container);
+        container.AddChild(LauncherControls.MakeToggleRow(ModSignIn.MultiplayerButton, ModSignIn.MultiplayerButtonText,
+            on ? ModSignIn.MultiplayerOnText : ModSignIn.MultiplayerOffText, on, LauncherIconKind.Lock,
             on ? LauncherTheme.Accent : LauncherTheme.Success, LauncherTheme.OnAccent,
             () => SteamMultiplayerToggled?.Invoke(), out var button));
         _dynamicButtons.Add(button);
         _rows.AddChild(section);
     }
 
-    private static (LauncherIconKind Icon, Color Well, Color Glyph, Color ValueColor) HomeRowStyle(HomeRow row) => row.Label switch
+    private static (LauncherIconKind Icon, Color Well, Color Glyph, Color ValueColor) HomeRowStyle(HomeRow row, EntryScreen screen)
     {
-        EntryScreen.GameVersionRow => (LauncherIconKind.GameVersion, LauncherTheme.Accent, LauncherTheme.OnAccent,
-            row.Value == "Update available" ? LauncherTheme.Accent : LauncherTheme.InkSecondary),
-        EntryScreen.CloudSavesRow => (LauncherIconKind.Cloud, LauncherTheme.Accent, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
-        EntryScreen.ModsRow => (LauncherIconKind.Mods,
-            row.Value == "On" ? LauncherTheme.Success : LauncherTheme.NeutralWell,
-            LauncherTheme.OnAccent,
-            row.Value == "On" ? LauncherTheme.SuccessText : row.Value.StartsWith("Changes", StringComparison.Ordinal) ? LauncherTheme.Accent : LauncherTheme.InkSecondary),
-        EntryScreen.AccountRow => (LauncherIconKind.Account, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
-        EntryScreen.SettingsRow => (LauncherIconKind.Settings, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
-        EntryScreen.ToolsRow => (LauncherIconKind.Tools, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
-            row.Value.Length > 0 ? LauncherTheme.Accent : LauncherTheme.InkSecondary),
-        _ => (LauncherIconKind.About, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
-    };
+        bool modsOn = row.Label == EntryScreen.ModsRow && (row.Value == "On" || row.Value == "开启");
+        return row.Label switch
+        {
+            EntryScreen.GameVersionRow => (LauncherIconKind.GameVersion, LauncherTheme.Accent, LauncherTheme.OnAccent,
+                screen.UpdateAvailable ? LauncherTheme.Accent : LauncherTheme.InkSecondary),
+            EntryScreen.CloudSavesRow => (LauncherIconKind.Cloud, LauncherTheme.Accent, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
+            EntryScreen.ModsRow => (LauncherIconKind.Mods,
+                modsOn ? LauncherTheme.Success : LauncherTheme.NeutralWell,
+                LauncherTheme.OnAccent,
+                modsOn ? LauncherTheme.SuccessText : screen.ModChangesPending ? LauncherTheme.Accent : LauncherTheme.InkSecondary),
+            EntryScreen.AccountRow => (LauncherIconKind.Account, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
+            EntryScreen.SettingsRow => (LauncherIconKind.Settings, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
+            EntryScreen.ToolsRow => (LauncherIconKind.Tools, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
+                row.Value.Length > 0 ? LauncherTheme.Accent : LauncherTheme.InkSecondary),
+            _ => (LauncherIconKind.About, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
+        };
+    }
 
     private void DrawSteps(SetupStep? current)
     {
@@ -841,13 +882,13 @@ public sealed partial class LauncherView
 
     private string? StepHeading() => Step switch
     {
-        SetupStep.SignIn => "Sign in to Steam",
-        SetupStep.Ownership => "Checking ownership",
-        SetupStep.Download => "Get the game",
-        SetupStep.Prepare => "Preparing the game",
-        SetupStep.Effects => "Preparing effects",
-        SetupStep.Reopen => "Open the app again",
-        SetupStep.Play => "Starting the game",
+        SetupStep.SignIn => LauncherText.Pick("Sign in to Steam", "登录 Steam"),
+        SetupStep.Ownership => LauncherText.Pick("Checking ownership", "验证游戏所有权"),
+        SetupStep.Download => LauncherText.Pick("Get the game", "获取游戏"),
+        SetupStep.Prepare => LauncherText.Pick("Preparing the game", "正在准备游戏"),
+        SetupStep.Effects => LauncherText.Pick("Preparing effects", "正在预热特效"),
+        SetupStep.Reopen => LauncherText.Pick("Open the app again", "请重新打开应用"),
+        SetupStep.Play => LauncherText.Pick("Starting the game", "正在启动游戏"),
         _ => null,
     };
 
@@ -945,7 +986,9 @@ public sealed partial class LauncherView
         if (account.Length == 0 || password.Length == 0)
         {
             DeviceHaptics.Warning();
-            ShowFormError(account.Length == 0 ? "Enter your Steam account name." : "Enter your Steam password.");
+            ShowFormError(account.Length == 0
+                ? LauncherText.Pick("Enter your Steam account name.", "请输入 Steam 账号名。")
+                : LauncherText.Pick("Enter your Steam password.", "请输入 Steam 密码。"));
             (account.Length == 0 ? _account : _password).GrabFocus();
             SyncFormSubmit();
             return;
@@ -963,7 +1006,7 @@ public sealed partial class LauncherView
         if (code.Length == 0)
         {
             DeviceHaptics.Warning();
-            ShowFormError("Enter the Steam Guard code.");
+            ShowFormError(LauncherText.Pick("Enter the Steam Guard code.", "请输入 Steam 令牌验证码。"));
             _guardCode.GrabFocus();
             SyncFormSubmit();
             return;

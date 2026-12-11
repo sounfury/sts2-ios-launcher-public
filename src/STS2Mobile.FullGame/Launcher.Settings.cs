@@ -18,6 +18,7 @@ public partial class Launcher
     {
         _view.SettingsRequested += () => ShowSettings();
         _view.AppearanceSelected += SetAppearance;
+        _view.LanguageSelected += SetLanguage;
         _view.StartInPortraitSelected += startInPortrait => UpdateGraphics(s => SettingsScreen.WithStartInPortrait(s, startInPortrait));
         _view.ScreenFitSelected += fit => UpdateGraphics(s => s with { ScreenFit = fit });
         _view.HapticsToggled += () => UpdateGraphics(s => s with { HapticsEnabled = !s.HapticsEnabled });
@@ -31,9 +32,10 @@ public partial class Launcher
     {
         LeaveSubScreens();
         LauncherAppearanceMode appearance = LauncherTheme.SavedMode;
+        LauncherLanguageMode language = LauncherTheme.SavedLanguageMode;
         PhoneGraphicsSettings graphics = PhoneGraphicsSettings.Load(GraphicsSettingsPath);
         double appliedFactor = DevicePower.RenderScale();
-        _view.ShowSettings(appearance, graphics, appliedFactor, preserveScroll);
+        _view.ShowSettings(appearance, language, graphics, appliedFactor, preserveScroll);
     }
 
     private void SetAppearance(LauncherAppearanceMode mode)
@@ -52,7 +54,32 @@ public partial class Launcher
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             GD.PushError("Appearance was not saved: " + error.Message);
-            _view.SetNotice(Notice.Failure("Settings unchanged", "The appearance choice could not be saved. Try again."));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Settings unchanged", "设置未更改"),
+                LauncherText.Pick("The appearance choice could not be saved. Try again.", "无法保存外观设置，请重试。")));
+            ShowSettings(preserveScroll: scroll);
+        }
+    }
+
+    private void SetLanguage(LauncherLanguageMode mode)
+    {
+        if (mode == LauncherTheme.SavedLanguageMode) return;
+        int scroll = _view.ScrollPosition;
+        try
+        {
+            LauncherLanguage.Write(LauncherFolder, mode);
+            bool localeChanged = LauncherTheme.ApplySavedLanguage(mode);
+            _view.SetNotice(null);
+            GD.Print($"Language saved: {LauncherLanguage.Format(mode)} ({LauncherTheme.CurrentLocale}).");
+            if (localeChanged) _view.RefreshLanguage(rebuildCurrentScreen: false);
+            ShowSettings(preserveScroll: scroll);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            GD.PushError("Language was not saved: " + error.Message);
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Settings unchanged", "设置未更改"),
+                LauncherText.Pick("The language choice could not be saved. Try again.", "无法保存语言设置，请重试。")));
             ShowSettings(preserveScroll: scroll);
         }
     }
@@ -73,7 +100,9 @@ public partial class Launcher
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             GD.PushError("Launcher settings were not saved: " + error.Message);
-            _view.SetNotice(Notice.Failure("Settings unchanged", "The setting could not be saved. Try again."));
+            _view.SetNotice(Notice.Failure(
+                LauncherText.Pick("Settings unchanged", "设置未更改"),
+                LauncherText.Pick("The setting could not be saved. Try again.", "无法保存此设置，请重试。")));
         }
         ShowSettings(preserveScroll: scroll);
     }

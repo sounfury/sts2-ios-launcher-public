@@ -15,6 +15,7 @@ public sealed partial class LauncherView
 
     public event Action? SettingsRequested;
     public event Action<LauncherAppearanceMode>? AppearanceSelected;
+    public event Action<LauncherLanguageMode>? LanguageSelected;
     public event Action<bool>? StartInPortraitSelected;
     public event Action<ScreenFit>? ScreenFitSelected;
     public event Action? HapticsToggled;
@@ -31,40 +32,52 @@ public sealed partial class LauncherView
         return [_settingsSection];
     }
 
-    public void ShowSettings(LauncherAppearanceMode appearance, PhoneGraphicsSettings graphics, double appliedFactor, int? preserveScroll = null)
+    public void ShowSettings(LauncherAppearanceMode appearance, PhoneGraphicsSettings graphics, double appliedFactor, int? preserveScroll = null) =>
+        ShowSettings(appearance, LauncherTheme.SavedLanguageMode, graphics, appliedFactor, preserveScroll);
+
+    public void ShowSettings(LauncherAppearanceMode appearance, LauncherLanguageMode language, PhoneGraphicsSettings graphics, double appliedFactor, int? preserveScroll = null)
     {
         _dynamicButtons.Clear();
         ClearChildren(_settingsSection);
 
-        var appearanceGroup = LauncherControls.Section(SettingsScreen.AppearanceSection, out var appearanceRows, SettingsScreen.AppearanceFooter);
+        var appearanceGroup = LauncherControls.Section(SettingsScreen.AppearanceSectionText, out var appearanceRows, SettingsScreen.AppearanceFooterText);
         appearanceRows.AddChild(MakePickerBlock(
             title: null,
             trailingNote: null,
-            SettingsScreen.AppearanceOptions,
+            SettingsScreen.AppearanceOptionLabels,
             (int)appearance,
             index => AppearanceSelected?.Invoke(SettingsScreen.AppearanceForIndex(index))));
         _settingsSection.AddChild(appearanceGroup);
 
-        var displayGroup = LauncherControls.Section(SettingsScreen.DisplaySection, out var displayRows, SettingsScreen.DisplayFooter);
-        displayRows.AddChild(MakePickerBlock(
-            title: "Launch orientation",
+        var languageGroup = LauncherControls.Section(SettingsScreen.LanguageSectionText, out var languageRows, SettingsScreen.LanguageFooterText);
+        languageRows.AddChild(MakePickerBlock(
+            title: null,
             trailingNote: null,
-            SettingsScreen.OrientationOptions,
+            SettingsScreen.LanguageOptionLabels,
+            (int)language,
+            index => LanguageSelected?.Invoke(SettingsScreen.LanguageForIndex(index))));
+        _settingsSection.AddChild(languageGroup);
+
+        var displayGroup = LauncherControls.Section(SettingsScreen.DisplaySectionText, out var displayRows, SettingsScreen.DisplayFooterText);
+        displayRows.AddChild(MakePickerBlock(
+            title: SettingsScreen.LaunchOrientationTitle,
+            trailingNote: null,
+            SettingsScreen.OrientationOptionLabels,
             graphics.StartInPortrait ? 1 : 0,
             index => StartInPortraitSelected?.Invoke(index == 1)));
         displayRows.AddChild(LauncherControls.InsetDivider(32));
         displayRows.AddChild(MakePickerBlock(
-            title: "Landscape screen fit",
+            title: SettingsScreen.LandscapeScreenFitTitle,
             trailingNote: null,
-            SettingsScreen.ScreenFitOptions,
+            SettingsScreen.ScreenFitOptionLabels,
             graphics.ScreenFit == ScreenFit.FullScreen ? 1 : 0,
             index => ScreenFitSelected?.Invoke(SettingsScreen.ScreenFitForIndex(index)),
             help: SettingsScreen.ScreenFitHelp(graphics)));
         displayRows.AddChild(LauncherControls.InsetDivider(32));
         displayRows.AddChild(LauncherControls.MakeToggleRow(
             SettingsScreen.HapticsButton,
-            SettingsScreen.HapticsButton,
-            SettingsScreen.HapticsSubtitle,
+            SettingsScreen.HapticsTitle,
+            SettingsScreen.HapticsSubtitleText,
             graphics.HapticsEnabled,
             icon: null, iconWell: null, iconGlyph: null,
             () => HapticsToggled?.Invoke(),
@@ -72,17 +85,17 @@ public sealed partial class LauncherView
         _dynamicButtons.Add(hapticsBtn);
         _settingsSection.AddChild(displayGroup);
 
-        var perfGroup = LauncherControls.Section(SettingsScreen.PerformanceSection, out var perfRows, SettingsScreen.PerformanceFooter);
+        var perfGroup = LauncherControls.Section(SettingsScreen.PerformanceSectionText, out var perfRows, SettingsScreen.PerformanceFooterText);
         perfRows.AddChild(MakePickerBlock(
-            title: "Battery saver",
+            title: SettingsScreen.BatterySaverTitle,
             trailingNote: null,
             SettingsScreen.BatteryPresetOptions(graphics),
             SettingsScreen.BatteryPresetIndex(graphics),
             index => BatteryPresetSelected?.Invoke(index)));
         perfRows.AddChild(LauncherControls.InsetDivider(32));
-        string? resPending = SettingsScreen.IsResolutionPending(graphics, appliedFactor) ? SettingsScreen.ResolutionPendingNote : null;
+        string? resPending = SettingsScreen.IsResolutionPending(graphics, appliedFactor) ? SettingsScreen.ResolutionPendingNoteText : null;
         perfRows.AddChild(MakePickerBlock(
-            title: "Render resolution",
+            title: SettingsScreen.RenderResolutionTitle,
             trailingNote: resPending,
             SettingsScreen.ResolutionOptions,
             (int)graphics.Resolution,
@@ -90,8 +103,8 @@ public sealed partial class LauncherView
         perfRows.AddChild(LauncherControls.InsetDivider(32));
         perfRows.AddChild(LauncherControls.MakeToggleRow(
             SettingsScreen.LowerIdleButton,
-            SettingsScreen.LowerIdleButton,
-            SettingsScreen.LowerIdleSubtitle,
+            SettingsScreen.LowerIdleTitle,
+            SettingsScreen.LowerIdleSubtitleText,
             graphics.LowerIdleFrameRate,
             icon: null, iconWell: null, iconGlyph: null,
             () => LowerIdleFrameRateToggled?.Invoke(),
@@ -100,7 +113,7 @@ public sealed partial class LauncherView
         perfRows.AddChild(LauncherControls.InsetDivider(32));
         perfRows.AddChild(LauncherControls.MakeToggleRow(
             SettingsScreen.CoolDownButton,
-            SettingsScreen.CoolDownButton,
+            SettingsScreen.CoolDownTitle,
             SettingsScreen.CoolDownSubtitle(LauncherTheme.DeviceNoun()),
             graphics.CoolDownWhenHot,
             icon: null, iconWell: null, iconGlyph: null,
@@ -109,9 +122,9 @@ public sealed partial class LauncherView
         _dynamicButtons.Add(hotBtn);
         _settingsSection.AddChild(perfGroup);
 
-        Show(null, "", form: false, navTitle: SettingsScreen.Heading, visible: [_settingsSection, _back],
+        Show(null, "", form: false, navTitle: SettingsScreen.HeadingText, visible: [_settingsSection, _back],
             logOverride: SettingsScreen.Summary(appearance, graphics), preserveScroll: preserveScroll);
-        _lastDynamicRebuild = () => ShowSettings(appearance, graphics, appliedFactor);
+        _lastDynamicRebuild = () => ShowSettings(appearance, LauncherTheme.SavedLanguageMode, graphics, appliedFactor);
     }
 
     private MarginContainer MakePickerBlock(

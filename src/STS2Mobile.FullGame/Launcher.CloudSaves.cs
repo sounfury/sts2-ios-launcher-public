@@ -25,8 +25,8 @@ public partial class Launcher
             _cloudSaveSet = set;
             OpenCloudSavesAsync(preserveNotice: false).FireAndForget("Cloud saves");
         };
-        _view.CloudGetRequested += () => RunAsync(null, "Connecting to Steam...", _login.ConnectAndVerifyAsync, GetCloudSavesAsync).FireAndForget("Cloud saves");
-        _view.CloudSendRequested += () => RunAsync(null, "Connecting to Steam...", _login.ConnectAndVerifyAsync, SendCloudSavesAsync).FireAndForget("Cloud send");
+        _view.CloudGetRequested += () => RunAsync(null, LauncherText.Pick("Connecting to Steam...", "正在连接 Steam..."), _login.ConnectAndVerifyAsync, GetCloudSavesAsync).FireAndForget("Cloud saves");
+        _view.CloudSendRequested += () => RunAsync(null, LauncherText.Pick("Connecting to Steam...", "正在连接 Steam..."), _login.ConnectAndVerifyAsync, SendCloudSavesAsync).FireAndForget("Cloud send");
     }
 
     private async Task OpenCloudSavesAsync(bool preserveNotice = false)
@@ -68,7 +68,7 @@ public partial class Launcher
     {
         var (result, status) = await _saves.GetAsync(attempt);
         if (result != null) _view.SetNotice(result);
-        else if (status != null) _view.SetNotice(STS2Mobile.Launcher.Notice.Success("Cloud saves", status));
+        else if (status != null) _view.SetNotice(STS2Mobile.Launcher.Notice.Success(LauncherText.Pick("Cloud saves", "云存档"), status));
         await OpenCloudSavesAsync(preserveNotice: true);
     }
 
@@ -76,7 +76,7 @@ public partial class Launcher
     {
         var (result, status) = await _send.SendAsync(_cloudSaveSet, attempt);
         if (result != null) _view.SetNotice(result);
-        else if (status != null) _view.SetNotice(STS2Mobile.Launcher.Notice.Success("Cloud saves", status));
+        else if (status != null) _view.SetNotice(STS2Mobile.Launcher.Notice.Success(LauncherText.Pick("Cloud saves", "云存档"), status));
         await OpenCloudSavesAsync(preserveNotice: true);
     }
 

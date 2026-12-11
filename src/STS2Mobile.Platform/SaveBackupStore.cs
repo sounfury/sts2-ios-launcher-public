@@ -153,16 +153,16 @@ public sealed class SaveBackupStore
 
     public static string DescribeKind(SaveBackupKind kind) => kind switch
     {
-        SaveBackupKind.Manual => "Manual backup",
-        SaveBackupKind.BeforeCloudGet => "Before Cloud Get",
-        SaveBackupKind.BeforeCloudSend => "Steam Cloud copy before Send",
-        SaveBackupKind.BeforeSwitchToStable => "Before switch to Stable",
-        SaveBackupKind.BeforeSwitchToBeta => "Before switch to Beta",
-        SaveBackupKind.BeforeUnlockAll => "Before Unlock all",
-        SaveBackupKind.BeforeModdedSync => "Before modded save sync",
-        SaveBackupKind.BeforeRestore => "Before Restore",
-        SaveBackupKind.BeforeImport => "Before save import",
-        _ => "Save backup",
+        SaveBackupKind.Manual => LauncherText.Pick("Manual backup", "手动备份"),
+        SaveBackupKind.BeforeCloudGet => LauncherText.Pick("Before Cloud Get", "云存档获取前备份"),
+        SaveBackupKind.BeforeCloudSend => LauncherText.Pick("Steam Cloud copy before Send", "发送前云端存档副本"),
+        SaveBackupKind.BeforeSwitchToStable => LauncherText.Pick("Before switch to Stable", "切换至正式版前备份"),
+        SaveBackupKind.BeforeSwitchToBeta => LauncherText.Pick("Before switch to Beta", "切换至测试版前备份"),
+        SaveBackupKind.BeforeUnlockAll => LauncherText.Pick("Before Unlock all", "全部解锁前备份"),
+        SaveBackupKind.BeforeModdedSync => LauncherText.Pick("Before modded save sync", "模组存档同步前备份"),
+        SaveBackupKind.BeforeRestore => LauncherText.Pick("Before Restore", "恢复前备份"),
+        SaveBackupKind.BeforeImport => LauncherText.Pick("Before save import", "导入存档前备份"),
+        _ => LauncherText.Pick("Save backup", "存档备份"),
     };
 
     private SaveBackupEntry? Inspect(string directory, string id, string account)
