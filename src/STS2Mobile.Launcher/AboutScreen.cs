@@ -42,6 +42,7 @@ public static class AboutScreen
     [
         ("Steam code from Eky's StS2-Launcher", "MIT"),
         ("Atkinson Hyperlegible typefaces", "SIL OFL 1.1"),
+        ("Noto Sans SC", "SIL OFL 1.1"),
         ("Mono runtime and .NET libraries", "MIT"),
         ("GodotSharp", "MIT"),
         ("SteamKit2", "LGPL-2.1-only"),

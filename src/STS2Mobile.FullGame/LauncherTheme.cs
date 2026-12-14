@@ -362,31 +362,25 @@ public static class LauncherTheme
         }
         Font body = Load("res://fonts/AtkinsonHyperlegibleNext.ttf");
         Font figures = Load("res://fonts/AtkinsonHyperlegibleMono.ttf");
-        return new Fonts(Weight(body, 700), Weight(body, 400), Weight(body, 650), Weight(figures, 450));
-    }
-
-    private static Font Weight(Font font, int weight)
-    {
-        var fallback = new SystemFont
-        {
-            FontNames = ["PingFang SC", "Hiragino Sans GB", "Heiti SC", "STHeiti", "Noto Sans CJK SC", "Arial Unicode MS", "Sans-Serif"],
-            FontWeight = weight,
-        };
-        if (font is not FontFile)
-        {
-            return new FontVariation
-            {
-                BaseFont = font,
-                Fallbacks = [fallback],
-            };
-        }
+        // iOS may not expose a Chinese system font to Godot. Keep the bundled fallback
+        // available even in English, where the language picker still shows 简体中文.
+        Font chinese = Load("res://fonts/NotoSansSC.ttf");
         long tag = TextServerManager.GetPrimaryInterface().NameToTag("wght");
-        return new FontVariation
+
+        FontVariation Weight(Font font, int weight) => new()
         {
             BaseFont = font,
             VariationOpentype = new Godot.Collections.Dictionary { { tag, weight } },
-            Fallbacks = [fallback],
         };
+
+        Font Face(Font font, int weight)
+        {
+            var face = Weight(font, weight);
+            face.Fallbacks = [Weight(chinese, weight)];
+            return face;
+        }
+
+        return new Fonts(Face(body, 700), Face(body, 400), Face(body, 650), Face(figures, 450));
     }
 
     private static void StyleButton(Theme theme, string type, Color fill, Color border, Color text, int size, Color pressedFill, int borderWidth = 0)

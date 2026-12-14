@@ -50,13 +50,16 @@ MAIN_PACK_ALLOWED = (
     "addons/spine/spine_godot_extension.gdextension",
     "icon.png",
     "icon.png.import",
-    # The launcher's two typefaces, under the SIL Open Font License, with their licences (src/STS2Mobile.FullGame/fonts).
+    # The launcher's typefaces, under the SIL Open Font License, with their licences (src/STS2Mobile.FullGame/fonts).
     "fonts/AtkinsonHyperlegibleNext.ttf.import",
     "fonts/AtkinsonHyperlegibleMono.ttf.import",
+    "fonts/NotoSansSC.ttf.import",
     ".godot/imported/AtkinsonHyperlegibleNext.ttf-*.fontdata",
     ".godot/imported/AtkinsonHyperlegibleMono.ttf-*.fontdata",
+    ".godot/imported/NotoSansSC.ttf-*.fontdata",
     "fonts/AtkinsonHyperlegibleNext-OFL.txt",
     "fonts/AtkinsonHyperlegibleMono-OFL.txt",
+    "fonts/NotoSansSC-OFL.txt",
     # Empty entries Godot's export writes for each script of the launcher's assembly.
     "*.cs",
 )

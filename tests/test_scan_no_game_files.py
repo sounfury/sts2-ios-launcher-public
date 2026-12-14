@@ -45,16 +45,19 @@ class ScanTests(unittest.TestCase):
     def test_a_host_only_app_passes(self):
         self.assertEqual(scan.scan(self.ipa()), [])
 
-    def test_only_bundled_atkinson_fonts_are_allowed_in_main_pack(self):
-        atkinson = {
+    def test_only_bundled_launcher_fonts_are_allowed_in_main_pack(self):
+        launcher_fonts = {
             "fonts/AtkinsonHyperlegibleNext.ttf.import": b"imp",
             "fonts/AtkinsonHyperlegibleMono.ttf.import": b"imp",
+            "fonts/NotoSansSC.ttf.import": b"imp",
             "fonts/AtkinsonHyperlegibleNext-OFL.txt": b"ofl",
             "fonts/AtkinsonHyperlegibleMono-OFL.txt": b"ofl",
+            "fonts/NotoSansSC-OFL.txt": b"ofl",
             ".godot/imported/AtkinsonHyperlegibleNext.ttf-abc.fontdata": b"font",
             ".godot/imported/AtkinsonHyperlegibleMono.ttf-def.fontdata": b"font",
+            ".godot/imported/NotoSansSC.ttf-ghi.fontdata": b"font",
         }
-        self.assertEqual(scan.scan(self.ipa(pack_files=HOST_FILES | atkinson)), [])
+        self.assertEqual(scan.scan(self.ipa(pack_files=HOST_FILES | launcher_fonts)), [])
         other_fonts = {
             "fonts/Grenze.ttf.import": b"imp",
             "fonts/Other-OFL.txt": b"ofl",
