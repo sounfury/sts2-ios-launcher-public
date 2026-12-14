@@ -16,11 +16,11 @@ import re
 import zipfile
 from pathlib import Path
 
-APP_NAME = "STS2 Mobile"
+APP_NAME = "STS2 Mobile 汉化版"
+SUBTITLE = "《杀戮尖塔 2》非官方 iOS 启动器"
 DESCRIPTION = (
-    "An unofficial iPhone launcher for Slay the Spire 2. It holds none of the game: sign in to Steam with an account "
-    "that owns the game, and the app downloads it from Steam and prepares it on the phone. Unofficial, not made or "
-    "endorsed by Mega Crit."
+    "启动器支持简体中文，可在设置中切换语言。安装后，请登录已购买《杀戮尖塔 2》的 Steam 账号下载游戏。"
+    "IPA 仅含启动器，需自行签名。"
 )
 
 
@@ -53,7 +53,7 @@ def make_source(info: dict, *, size: int, download_url: str, icon_url: str, webs
     return {
         "name": APP_NAME,
         "identifier": f"{bundle}.source",
-        "subtitle": "Unofficial launcher for Slay the Spire 2",
+        "subtitle": SUBTITLE,
         "website": website,
         "iconURL": icon_url,
         "apps": [
@@ -61,7 +61,7 @@ def make_source(info: dict, *, size: int, download_url: str, icon_url: str, webs
                 "name": APP_NAME,
                 "bundleIdentifier": bundle,
                 "developerName": "STS2 Mobile contributors",
-                "subtitle": "Play your Steam copy of Slay the Spire 2 on iPhone",
+                "subtitle": SUBTITLE,
                 "localizedDescription": DESCRIPTION,
                 "iconURL": icon_url,
                 "category": "games",
